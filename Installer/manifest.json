@@ -1,0 +1,17 @@
+{
+  "id": "Creaps.Toolbelt",
+  "name": "Toolbelt",
+  "version": "0.0.1",
+  "exe": "Toolbelt.exe",
+  "description": {
+    "en": "Clipboard history, QR and text scan, a file shelf and a colour picker on one shortcut.",
+    "tr": "Pano geçmişi, QR ve yazı tarama, dosya rafı ve renk seçici tek kısayolda."
+  },
+  "icon": "../app.ico",
+  "runtime": "net10-desktop",
+  "source": "../Dist/publish",
+  "quitArgs": "--quit",
+  "runValues": [ "Creaps.Toolbelt" ],
+  "updateRepo": "onuravci-github/Toolbelt",
+  "dataFolders": [ "%APPDATA%\\Creaps\\Toolbelt", "%LOCALAPPDATA%\\Creaps\\Toolbelt" ]
+}
