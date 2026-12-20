@@ -13,6 +13,8 @@ public abstract class ToolView
     public abstract string Key { get; }
     public abstract string Title { get; }
     public abstract string IconData { get; }
+    /// <summary>A Segoe MDL2 glyph to use instead of the line icon (settings: the same gear as on the dock).</summary>
+    public virtual string IconGlyph => null;
     public PanelWindow Panel { get; internal set; }
     protected App AppRef => (App)Application.Current;
 
@@ -25,6 +27,8 @@ public abstract class ToolView
     public virtual void KeyDown(KeyEventArgs e) { }
     /// <summary>Esc: return true if the tool used it (e.g. to close a preview) instead of closing the window.</summary>
     public virtual bool HandleEscape() => false;
+    /// <summary>The window stays open when you click elsewhere (the shelf: you go to another window to drag files in or out).</summary>
+    public virtual bool StaysOpen => false;
     /// <summary>Files dropped on the window. Return false to refuse.</summary>
     public virtual bool AcceptsDrop(IDataObject d) => false;
     public virtual void Dropped(IDataObject d) { }
@@ -81,7 +85,7 @@ public sealed class PanelWindow : Window
         var tile = new Border
         {
             Width = 28, Height = 28, CornerRadius = new CornerRadius(8), Background = Ui.B("AccentSoft"),
-            Child = Ui.Icon(view.IconData, 16, Ui.B("Lavender"), 1.9), Margin = new Thickness(0, 0, 10, 0),
+            Child = view.IconGlyph != null ? Ui.Glyph(view.IconGlyph, 14, Ui.B("Lavender")) : Ui.Icon(view.IconData, 16, Ui.B("Lavender"), 1.9), Margin = new Thickness(0, 0, 10, 0),
         };
         head.Children.Add(tile);
         var title = Ui.Text(view.Title, 15, Ui.B("Text"), FontWeights.SemiBold);

@@ -20,6 +20,7 @@ public sealed class ShelfView : ToolView
     public override string Key => "shelf";
     public override string Title => Loc.T("tool.shelf");
     public override string IconData => Icons.Shelf;
+    public override bool StaysOpen => true;
 
     UniformGrid _grid;
     double _k = 1;

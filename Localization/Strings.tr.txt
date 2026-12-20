@@ -19,7 +19,6 @@ ago.hour={0} sa önce
 ago.day={0} gün önce
 
 dock.settings=Ayarlar
-dock.hide=Dock'u gizle
 dock.edge.right=Sağ
 dock.edge.left=Sol
 dock.edge.bottom=Alt
@@ -162,8 +161,6 @@ settings.hotkeyAction=Kısayol açınca
 settings.hotkeyAction.dock=Dock (sonra 1–4)
 settings.hotkeyAction.last=Son kullanılan araç
 settings.edge=Dock'un yeri
-settings.alwaysVisible=Dock ekranda kalsın
-settings.alwaysVisible.desc=Kapalıysa yalnız kısayolla görünür
 settings.startup=Windows açılınca başlasın
 settings.startup.desc=Pano geçmişinin sürekli çalışması için gerekli
 settings.language=Dil

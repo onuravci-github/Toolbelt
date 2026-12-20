@@ -12,7 +12,8 @@ public sealed class SettingsView : ToolView
 {
     public override string Key => "settings";
     public override string Title => Loc.T("settings.title");
-    public override string IconData => "M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z M19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7.4 7.4 0 0 1-2 1.2l-.3 2h-3.6l-.3-2a7.4 7.4 0 0 1-2-1.2l-1.9.7-1.8-3.1 1.6-1.2a7.4 7.4 0 0 1 0-2.4L3.4 9.9l1.8-3.1 1.9.7a7.4 7.4 0 0 1 2-1.2l.3-2h3.6l.3 2a7.4 7.4 0 0 1 2 1.2l1.9-.7 1.8 3.1-1.6 1.2a7.4 7.4 0 0 1 0 2.4z";
+    public override string IconData => "";
+    public override string IconGlyph => Ui.GSettings;
 
     Settings S => AppRef.S;
     StackPanel _sp;
@@ -73,7 +74,6 @@ public sealed class SettingsView : ToolView
         Row(Loc.T("settings.edge"), null, Ui.Segmented(new[] { Loc.T("dock.edge.left"), Loc.T("dock.edge.bottom"), Loc.T("dock.edge.right") },
             S.Edge switch { DockEdge.Left => 0, DockEdge.Bottom => 1, _ => 2 },
             i => AppRef.Dock.SetEdge(i switch { 0 => DockEdge.Left, 1 => DockEdge.Bottom, _ => DockEdge.Right })));
-        Row(Loc.T("settings.alwaysVisible"), Loc.T("settings.alwaysVisible.desc"), Ui.Toggle(S.DockAlwaysVisible, v => { S.DockAlwaysVisible = v; S.Save(); }));
         Row(Loc.T("settings.startup"), Loc.T("settings.startup.desc"), Ui.Toggle(S.StartWithWindows, v => { S.StartWithWindows = v; Settings.ApplyStartup(v); S.Save(); }));
         Row(Loc.T("settings.language"), null, Ui.Dropdown(new[] { Loc.T("settings.language.system"), "English", "T\u00fcrk\u00e7e" },
             S.Language switch { "en" => 1, "tr" => 2, _ => 0 },

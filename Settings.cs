@@ -23,10 +23,6 @@ public sealed class Settings
     /// <summary>A point on the dock's monitor (physical pixels); 0,0 = the primary monitor.</summary>
     public int AnchorX { get; set; }
     public int AnchorY { get; set; }
-    /// <summary>The dock stays on screen; off (default): it appears only with the hotkey.</summary>
-    public bool DockAlwaysVisible { get; set; }
-    /// <summary>A tool window closes when you click somewhere else (always on; tests turn it off).</summary>
-    [JsonIgnore] public bool CloseOnClickAway { get; set; } = true;
     /// <summary>The hotkey opens the last used tool directly (otherwise only the dock).</summary>
     public bool HotkeyOpensLastTool { get; set; }
     public bool StartWithWindows { get; set; }

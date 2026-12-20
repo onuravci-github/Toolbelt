@@ -13,7 +13,7 @@ a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, an
 
 - **One shortcut, one dock** – Alt+Q slides the dock out of the screen edge (right, left or bottom; drag it to move it).
   Click a tool or press 1–4; Alt+Q again puts everything away. A tool window fits its content and closes when you click
-  elsewhere. The dock is the only navigation: no tabs, no main window.
+  elsewhere (the shelf stays open, so you can drag files in from other windows). The dock is the only navigation: no tabs, no main window.
 - **Clipboard** – copied text, links, files and images are kept as a history:
   - images side by side as thumbnails, text and links as quiet rows; click an image for a large preview;
   - choosing an item pastes it straight into the window you were in (or just copies it, as you like);
@@ -59,7 +59,7 @@ a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, an
 
 ## Installation
 
-1. Download `Toolbelt-0.0.1-Setup.exe` from the release page and run it.
+1. Download `Toolbelt-0.0.3-Setup.exe` from the release page and run it.
 2. The installer is not code-signed, so Windows SmartScreen may show *"Windows protected your PC"*.
    Click **More info → Run anyway**.
 3. Toolbelt does not start with Windows unless you turn it on in Settings (needed for the clipboard history to work all
@@ -82,7 +82,7 @@ Requirements: .NET 10 SDK; for the installer also `creaps-pack.exe` from the Cre
 the CreapsInstaller repo next to this one).
 
 - `Build.cmd` – builds and puts the app into `App\Toolbelt.exe` (works while Toolbelt is running). Log: `build.log`.
-- `Package.cmd` – builds a release and creates `Dist\Toolbelt-0.0.1-Setup.exe` and its `.sha256` with the Creaps Installer
+- `Package.cmd` – builds a release and creates `Dist\Toolbelt-0.0.3-Setup.exe` and its `.sha256` with the Creaps Installer
   (settings in `Installer\manifest.json`). Log: `package.log`.
 
 Or by hand: `dotnet build Toolbelt.csproj -c Release`.

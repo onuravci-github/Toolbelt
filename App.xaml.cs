@@ -80,7 +80,7 @@ public partial class App : Application
         {
             Tray = new TrayIcon(AppPaths.Name);
             Tray.HotkeyPressed += OnHotkey;
-            Tray.Click += () => { if (Dock.IsVisible && !S.DockAlwaysVisible) HideAll(); else ShowDockFromOutside(); };
+            Tray.Click += () => { if (Dock.IsVisible) HideAll(); else ShowDockFromOutside(); };
             Tray.MenuRequested += ShowTrayMenu;
             Tray.ClipboardChanged += Store.OnClipboardChanged;
             Tray.WatchClipboard();
@@ -99,7 +99,7 @@ public partial class App : Application
         Dock.Deactivate += () => Dock.Disarm();
         UpdateShelfBadge();
         // opened by hand: show the dock once (with the shortcut-only setting it goes away on the next click elsewhere)
-        if (showDock) Dock.ShowDock(activate: !S.DockAlwaysVisible);
+        if (showDock) Dock.ShowDock(activate: true);
         SessionEnding += (_, _) => Store.OnExit();
         Exit += (_, _) => { Store?.OnExit(); Tray?.Dispose(); };
         ScheduleTrim(3000);
@@ -126,15 +126,15 @@ public partial class App : Application
         RememberForeground();
         if (Panel != null) { ClosePanel(); PutDockAway(); Native.Focus(_prevForeground); return; }
         if (S.HotkeyOpensLastTool) { OpenTool(string.IsNullOrEmpty(S.LastTool) ? "clipboard" : S.LastTool); return; }
-        if (Dock.IsVisible && (Dock.Armed || !S.DockAlwaysVisible)) { PutDockAway(); Native.Focus(_prevForeground); return; }
+        if (Dock.IsVisible) { PutDockAway(); Native.Focus(_prevForeground); return; }
         Dock.ShowDock(activate: true);
     }
 
-    /// <summary>Alt+Q / Esc: hides the dock (shortcut-only mode) or just disarms it (always-visible mode).</summary>
+    /// <summary>Alt+Q / Esc: puts the dock away.</summary>
     void PutDockAway()
     {
         Dock.Disarm();
-        if (!S.DockAlwaysVisible) Dock.HideDock();
+        Dock.HideDock();
     }
 
     public void ShowDockFromOutside()
@@ -185,7 +185,7 @@ public partial class App : Application
         var p = new PanelWindow(view);
         Panel = p;
         p.CloseRequested += () => { ClosePanel(); Native.Focus(_prevForeground); };
-        p.Deactivated += (_, _) => CloseWhenClickedAway(p);
+        if (!view.StaysOpen) p.Deactivated += (_, _) => CloseWhenClickedAway(p);
         p.WindowStartupLocation = WindowStartupLocation.Manual;
         p.Left = -32000; p.Top = -32000;
         // it fits its content: when the content grows or shrinks, the top edge stays where it is
@@ -214,20 +214,20 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// "Close when clicking elsewhere", but not while something is being dragged in: wait until the mouse button
-    /// is released, and keep the window if the pointer ended on it (a drop) or on the dock.
+    /// A tool (except the shelf) closes when you click elsewhere, but not while something is being dragged in:
+    /// wait until the mouse button is released, and keep the window if the pointer ended on it (a drop) or on the dock.
     /// </summary>
     async void CloseWhenClickedAway(PanelWindow p)
     {
         await Task.Delay(30);
-        if (Panel != p || !S.CloseOnClickAway || p.KeepOpen > 0 || p.IsActive || Native.IsForeground(Dock)) return;
+        if (Panel != p || p.KeepOpen > 0 || p.IsActive || Native.IsForeground(Dock)) return;
         for (int i = 0; i < 300 && (Native.KeyDown(0x01) || Native.KeyDown(0x02)); i++) await Task.Delay(50);
         await Task.Delay(60);
         if (Panel != p || p.IsActive || p.KeepOpen > 0) return;
         var (cx, cy) = Native.CursorPos();
         if (Native.Contains(Native.WindowRect(p), cx, cy) || Native.Contains(Dock.RailRect(), cx, cy))
         {
-            p.Activate(); // a drop or a click on the dock: stay, and listen for the next click elsewhere
+            p.Activate();
             return;
         }
         ClosePanel();
@@ -346,7 +346,6 @@ public partial class App : Application
         AddPauseItems(m);
         m.Items.Add(new Separator());
         Item(m, Loc.T("dock.settings"), () => OpenTool("settings"));
-        if (S.DockAlwaysVisible) Item(m, Loc.T("dock.hide"), () => { ClosePanel(); Dock.HideDock(); });
         Item(m, Loc.T("tray.quit"), Quit);
     }
 

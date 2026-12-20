@@ -19,7 +19,6 @@ ago.hour={0}h ago
 ago.day={0}d ago
 
 dock.settings=Settings
-dock.hide=Hide the dock
 dock.edge.right=Right
 dock.edge.left=Left
 dock.edge.bottom=Bottom
@@ -162,8 +161,6 @@ settings.hotkeyAction=The shortcut opens
 settings.hotkeyAction.dock=The dock (then 1–4)
 settings.hotkeyAction.last=The last tool
 settings.edge=Dock position
-settings.alwaysVisible=Keep the dock on screen
-settings.alwaysVisible.desc=Off: it appears only with the shortcut
 settings.startup=Start with Windows
 settings.startup.desc=Needed for the clipboard history to work all the time
 settings.language=Language
