@@ -1,7 +1,7 @@
 {
   "id": "Creaps.Toolbelt",
   "name": "Toolbelt",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "exe": "Toolbelt.exe",
   "description": {
     "en": "Clipboard history, QR and text scan, a file shelf and a colour picker on one shortcut.",
