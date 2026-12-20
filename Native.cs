@@ -169,6 +169,13 @@ public static class Native
         SetWindowLongPtr(h, -20, new IntPtr(ex));
     }
 
+    /// <summary>Puts a topmost window above the other topmost windows without moving or activating it.</summary>
+    public static void RaiseTopmost(Window w)
+    {
+        var h = new WindowInteropHelper(w).Handle;
+        if (h != IntPtr.Zero) SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+    }
+
     /// <summary>Places the window at an exact physical-pixel rectangle.</summary>
     public static void PlacePhysical(Window w, Int32Rect r, bool topmost = true)
     {

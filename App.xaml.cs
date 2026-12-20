@@ -87,21 +87,29 @@ public partial class App : Application
             HotkeyOk = Tray.RegisterHotkey(S.HotkeyMods, S.HotkeyKey);
             if (S.StartWithWindows) Settings.ApplyStartup(true);
             Updates.Setup(S);
+            _watch = new DragWatcher();
+            _watch.NearEdge += OnDragNearEdge;
+            _watch.Released += OnDragReleased;
         }
         Dock = new DockWindow(S);
         Dock.ToolClicked += k => OpenTool(k);
         Dock.SettingsClicked += () => OpenTool("settings");
-        Dock.FilesDropped += f => { AddToShelf(f); };
+        Dock.FilesDropped += f =>
+        {
+            AddToShelf(f);
+            if (_catcher != null && _catcher.IsVisible) { _dropped = true; _catcher.Disarm(); if (_dockByDrag) PutAwayAfterDrag(1200); }
+        };
         Dock.EscapePressed += () => { PutDockAway(); Native.Focus(_prevForeground); };
         Dock.MenuOpening += FillDockMenu;
-        Dock.Moved += () => { if (Panel != null) PlacePanel(recenter: true); };
+        Dock.Moved += () => { if (Panel != null) PlacePanel(recenter: true); UpdateDropZone(); };
         // clicks elsewhere never put the dock away: only Alt+Q (or Esc on the dock) does
         Dock.Deactivate += () => Dock.Disarm();
         UpdateShelfBadge();
-        // opened by hand: show the dock once (with the shortcut-only setting it goes away on the next click elsewhere)
+        UpdateDropZone();
+        // opened by hand: show the dock once (Alt+Q puts it away)
         if (showDock) Dock.ShowDock(activate: true);
         SessionEnding += (_, _) => Store.OnExit();
-        Exit += (_, _) => { Store?.OnExit(); Tray?.Dispose(); };
+        Exit += (_, _) => { Store?.OnExit(); Tray?.Dispose(); _watch?.Dispose(); };
         ScheduleTrim(3000);
     }
 
@@ -302,6 +310,101 @@ public partial class App : Application
     }
 
     // ---------- shelf ----------
+
+    // dragging something toward the dock edge: a large "drop on the shelf" target appears there
+    DragWatcher _watch;
+    DropCatcher _catcher;
+    bool _dockByDrag, _dropped;
+    /// <summary>True while files are being dragged out of the shelf (the catcher stays off).</summary>
+    public bool ShelfDragging;
+
+    /// <summary>The strip along the dock edge (physical pixels) where a drag wakes the shelf target.</summary>
+    Int32Rect DropStrip(out Native.Monitor mon)
+    {
+        mon = Dock.IsVisible ? Native.MonitorOf(new WindowInteropHelper(Dock).Handle) : Dock.CurrentMonitor();
+        var w = mon.Work;
+        int depth = (int)(140 * mon.Scale);
+        return S.Edge switch
+        {
+            DockEdge.Left => new Int32Rect(w.X, w.Y, depth, w.Height),
+            DockEdge.Bottom => new Int32Rect(w.X, w.Y + w.Height - depth, w.Width, depth),
+            _ => new Int32Rect(w.X + w.Width - depth, w.Y, depth, w.Height),
+        };
+    }
+
+    void UpdateDropZone() { if (_watch != null) _watch.Zone = DropStrip(out _); }
+
+    void OnDragNearEdge(int downX, int downY)
+    {
+        if (ShelfDragging) return;
+        // a press that started on our own windows (moving the dock, a click in a tool) is not a drop
+        if (Dock.IsVisible && Native.Contains(Native.WindowRect(Dock), downX, downY)) return;
+        if (Panel != null && Native.Contains(Native.WindowRect(Panel), downX, downY)) return;
+        if (_catcher == null)
+        {
+            _catcher = new DropCatcher();
+            _catcher.Entered += OnCatcherEntered;
+            _catcher.Exited += OnCatcherExited;
+            _catcher.FilesDropped += OnCatcherDrop;
+        }
+        _dropped = false;
+        _catcher.Arm(DropStrip(out _), S.Edge);
+    }
+
+    void OnCatcherEntered()
+    {
+        _leaveCount++;
+        if (_catcher.ZoneShown) { Native.RaiseTopmost(Dock); return; }
+        if (!Dock.IsVisible) { _dockByDrag = true; Dock.ShowDock(false); }
+        Native.RaiseTopmost(Dock); // the dock always in front: the tab slides out from under it
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_catcher == null || !_catcher.IsVisible) return;
+            var strip = DropStrip(out var mon);
+            Native.RaiseTopmost(Dock);
+            _catcher.ShowZone(strip, Dock.RailRect(), Dock.ButtonRect("shelf"), S.Edge, mon.Scale);
+        }, DispatcherPriority.Loaded);
+    }
+
+    int _leaveCount;
+
+    /// <summary>The drag left the band and the tab: unless it went onto the dock, put things back shortly.</summary>
+    async void OnCatcherExited()
+    {
+        int mine = ++_leaveCount;
+        await Task.Delay(250);
+        if (mine != _leaveCount || _catcher == null || !_catcher.IsVisible) return; // came back in meanwhile
+        var (cx, cy) = Native.CursorPos();
+        if (Dock.IsVisible && Native.Contains(Dock.RailRect(), cx, cy)) return;
+        _catcher.HideZone();
+        if (_dockByDrag && !_dropped) PutAwayAfterDrag(0);
+    }
+
+    void OnCatcherDrop(string[] files)
+    {
+        _dropped = true;
+        _catcher.Disarm();
+        AddToShelf(files);
+        if (_dockByDrag) PutAwayAfterDrag(1200);
+    }
+
+    void OnDragReleased()
+    {
+        // the drop arrives around the button release: give it a moment before tidying up
+        Dispatcher.BeginInvoke(async () =>
+        {
+            await Task.Delay(400);
+            if (_catcher != null && _catcher.IsVisible) _catcher.Disarm();
+            if (_dockByDrag && !_dropped) PutAwayAfterDrag(0);
+        });
+    }
+
+    async void PutAwayAfterDrag(int ms)
+    {
+        if (ms > 0) await Task.Delay(ms);
+        _dockByDrag = false;
+        if (Panel == null && !Dock.Armed) Dock.HideDock();
+    }
 
     public List<string> Shelf => S.Shelf;
     public event Action ShelfChanged;

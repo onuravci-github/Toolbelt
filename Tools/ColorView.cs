@@ -44,9 +44,11 @@ public sealed class ColorView : ToolView
 
     UIElement PickerCard()
     {
+        // the swatch (the pick button) sits on the side nearest the dock, so the mouse travels as little as possible
+        bool swatchLeft = S.Edge == DockEdge.Left;
         var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = swatchLeft ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = swatchLeft ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
 
         // the swatch is the pick button: click it, then click any colour on the screen
         _pipette = Ui.Icon(Icons.Pipette, 22, Brushes.White, 2);
@@ -60,9 +62,10 @@ public sealed class ColorView : ToolView
         _swatch.MouseEnter += (_, _) => _pipette.Opacity = 1;
         _swatch.MouseLeave += (_, _) => _pipette.Opacity = 0.9;
         _swatch.MouseLeftButtonUp += (_, _) => _ = Pick();
+        Grid.SetColumn(_swatch, swatchLeft ? 0 : 1);
         g.Children.Add(_swatch);
 
-        var rows = new StackPanel { Margin = new Thickness(12, 0, 0, 0) };
+        var rows = new StackPanel { Margin = swatchLeft ? new Thickness(12, 0, 0, 0) : new Thickness(0, 0, 12, 0) };
         var hexRow = new Grid { Height = 30 };
         hexRow.ColumnDefinitions.Add(new ColumnDefinition());
         hexRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -92,7 +95,7 @@ public sealed class ColorView : ToolView
         rows.Children.Add(chips);
         _recent = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         rows.Children.Add(_recent);
-        Grid.SetColumn(rows, 1);
+        Grid.SetColumn(rows, swatchLeft ? 1 : 0);
         g.Children.Add(rows);
         RefreshRecent();
         return Ui.Card(g, 12, new Thickness(12));

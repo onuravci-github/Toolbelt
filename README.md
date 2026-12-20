@@ -27,7 +27,9 @@ a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, an
   image. A copied screenshot with a QR code is noticed automatically. Links show where they go before you open them;
   Wi-Fi codes show the network and copy the password. *Create QR* turns text, a link or Wi-Fi details into a QR code.
 - **Shelf** – drop files on the dock (or the shelf) to hold them while you switch windows, then drag them out into an
-  e-mail, a folder, a website or any app. Select with a box, Ctrl or Shift; the files follow the cursor while you drag.
+  e-mail, a folder, a website or any app. Drag a file to the screen edge and the shelf tab slides out from under the
+  dock, even when the dock is hidden. Pictures, videos and documents show previews; select with a box, Ctrl or Shift;
+  the files follow the cursor while you drag.
   Nothing is moved or copied by the shelf itself.
 - **Colour** – pick any pixel on the screen with a magnifier (HEX, RGB, HSL, recent colours), or pull the 10 main
   colours – a theme – out of the whole screen, an area or an image, with how much of the area each one covers.
@@ -59,7 +61,7 @@ a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, an
 
 ## Installation
 
-1. Download `Toolbelt-0.0.3-Setup.exe` from the release page and run it.
+1. Download `Toolbelt-0.0.4-Setup.exe` from the release page and run it.
 2. The installer is not code-signed, so Windows SmartScreen may show *"Windows protected your PC"*.
    Click **More info → Run anyway**.
 3. Toolbelt does not start with Windows unless you turn it on in Settings (needed for the clipboard history to work all
@@ -82,7 +84,7 @@ Requirements: .NET 10 SDK; for the installer also `creaps-pack.exe` from the Cre
 the CreapsInstaller repo next to this one).
 
 - `Build.cmd` – builds and puts the app into `App\Toolbelt.exe` (works while Toolbelt is running). Log: `build.log`.
-- `Package.cmd` – builds a release and creates `Dist\Toolbelt-0.0.3-Setup.exe` and its `.sha256` with the Creaps Installer
+- `Package.cmd` – builds a release and creates `Dist\Toolbelt-0.0.4-Setup.exe` and its `.sha256` with the Creaps Installer
   (settings in `Installer\manifest.json`). Log: `package.log`.
 
 Or by hand: `dotnet build Toolbelt.csproj -c Release`.

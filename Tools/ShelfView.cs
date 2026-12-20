@@ -69,7 +69,7 @@ public sealed class ShelfView : ToolView
         return d;
     }
 
-    public override void Closed() { AppRef.ShelfChanged -= Rebuild; _tiles.Clear(); }
+    public override void Closed() { AppRef.ShelfChanged -= Rebuild; _tiles.Clear(); _shellThumbs.Clear(); }
 
     List<string> Paths(bool all)
     {
@@ -141,11 +141,10 @@ public sealed class ShelfView : ToolView
         if (string.IsNullOrEmpty(name)) name = path;
         var img = new Image { Width = 36 * _k, Height = 36 * _k, Stretch = Stretch.Uniform, Source = exists ? Thumb(path) : null };
         var picture = new Border { Height = 46 * _k, Child = img, Margin = new Thickness(0, 7 * _k, 0, 4 * _k) };
-        if (exists && ImageExt.Contains(Path.GetExtension(path).ToLowerInvariant()))
-        {
-            img.Width = 66 * _k; img.Height = 44 * _k; img.Stretch = Stretch.UniformToFill;
-            picture.Child = new Border { Width = 66 * _k, Height = 44 * _k, CornerRadius = new CornerRadius(6), Background = new ImageBrush(img.Source) { Stretch = Stretch.UniformToFill } };
-        }
+        if (exists && ImageExt.Contains(Path.GetExtension(path).ToLowerInvariant()) && img.Source != null)
+            picture.Child = Photo(img.Source, path);
+        else if (exists && File.Exists(path))
+            LoadShellThumb(path, picture);
         var label = new TextBlock
         {
             Text = name, FontFamily = Ui.Font, FontSize = _k < 1 ? 9.5 : 10.5, Foreground = exists ? Ui.B("Text") : Ui.B("TextFaint"),
@@ -185,6 +184,42 @@ public sealed class ShelfView : ToolView
         tile.ContextMenu = m;
         Paint(path);
         return tile;
+    }
+
+    static readonly string[] VideoExt = { ".mp4", ".mov", ".mkv", ".avi", ".wmv", ".webm", ".m4v", ".mpg", ".mpeg", ".3gp", ".ts", ".flv" };
+    static bool IsVideo(string p) => VideoExt.Contains(Path.GetExtension(p).ToLowerInvariant());
+    /// <summary>Thumbnails Windows made for this window (videos, PDFs, documents…); thrown away when the shelf closes.</summary>
+    static readonly Dictionary<string, BitmapSource> _shellThumbs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A rounded picture frame; videos get a small play badge.</summary>
+    FrameworkElement Photo(ImageSource src, string path)
+    {
+        bool doc = !IsVideo(path) && !ImageExt.Contains(Path.GetExtension(path).ToLowerInvariant());
+        var frame = new Border
+        {
+            Width = 66 * _k, Height = 44 * _k, CornerRadius = new CornerRadius(6),
+            Background = new ImageBrush(src) { Stretch = doc ? Stretch.Uniform : Stretch.UniformToFill },
+        };
+        if (!IsVideo(path)) return frame;
+        var play = new Border
+        {
+            Width = 18 * _k + 2, Height = 18 * _k + 2, CornerRadius = new CornerRadius(10), Background = Ui.Hex("#B0101122"),
+            Child = Ui.Glyph(Ui.GPlay, 8 * _k + 1, Brushes.White), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        return new Grid { Width = frame.Width, Height = frame.Height, Children = { frame, play } };
+    }
+
+    /// <summary>Asks Windows for the file's thumbnail on a worker thread (the same one Explorer shows) and swaps it in.</summary>
+    void LoadShellThumb(string path, Border picture)
+    {
+        if (_shellThumbs.TryGetValue(path, out var cached)) { picture.Child = Photo(cached, path); return; }
+        Task.Run(() => ShellThumb(path, 200)).ContinueWith(t =>
+        {
+            var src = t.Status == TaskStatus.RanToCompletion ? t.Result : null;
+            if (src == null || Panel == null) return;
+            _shellThumbs[path] = src;
+            if (picture.IsLoaded || picture.Parent != null) picture.Child = Photo(src, path);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     void Paint(string path)
@@ -332,10 +367,12 @@ public sealed class ShelfView : ToolView
             el.GiveFeedback += follow;
             var result = DragDropEffects.None;
             Panel.KeepOpen++;
+            AppRef.ShelfDragging = true;
             try { result = DragDrop.DoDragDrop(el, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); }
             catch (Exception ex) { App.LogError(ex); }
             finally
             {
+                AppRef.ShelfDragging = false;
                 Panel.KeepOpen--;
                 el.GiveFeedback -= follow;
                 ghost.Finish(dropped: result != DragDropEffects.None);
@@ -370,8 +407,8 @@ public sealed class ShelfView : ToolView
             double[] angle = { -8, 6, 0 };
             for (int i = shown.Count - 1; i >= 0; i--)
             {
-                var src = Thumb(shown[i]);
-                bool photo = ImageExt.Contains(Path.GetExtension(shown[i]).ToLowerInvariant());
+                bool photo = ImageExt.Contains(Path.GetExtension(shown[i]).ToLowerInvariant()) || _shellThumbs.ContainsKey(shown[i]);
+                var src = _shellThumbs.TryGetValue(shown[i], out var st) ? st : Thumb(shown[i]);
                 var card = new Border
                 {
                     Width = 64, Height = 64, CornerRadius = new CornerRadius(12), Background = Ui.B("Card"),
@@ -476,6 +513,43 @@ public sealed class ShelfView : ToolView
         }
         return ShellIcon(path);
     }
+
+    /// <summary>
+    /// The thumbnail Windows has for a file (a video frame, a PDF page, a document preview…), or null when there is only
+    /// an icon. Thread-safe; the bitmap comes back frozen.
+    /// </summary>
+    internal static BitmapSource ShellThumb(string path, int size)
+    {
+        IntPtr hbmp = IntPtr.Zero;
+        try
+        {
+            SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var factory);
+            if (factory == null) return null;
+            int hr = factory.GetImage(new SIZE { cx = size, cy = size }, 0x08 /* THUMBNAILONLY */ | 0x01 /* BIGGERSIZEOK */, out hbmp);
+            Marshal.ReleaseComObject(factory);
+            if (hr != 0 || hbmp == IntPtr.Zero) return null;
+            return FromHBitmap(hbmp);
+        }
+        catch { return null; }
+        finally { if (hbmp != IntPtr.Zero) DeleteObject(hbmp); }
+    }
+
+    /// <summary>The thumbnail bitmap as a frozen image; Windows' own conversion keeps the row order right.</summary>
+    static BitmapSource FromHBitmap(IntPtr hbmp)
+    {
+        var src = Imaging.CreateBitmapSourceFromHBitmap(hbmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        src.Freeze();
+        return src;
+    }
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemImageFactory { [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr phbm); }
+
+    [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItemImageFactory factory);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
 
     /// <summary>The 48 px shell icon of a file or folder.</summary>
     internal static BitmapSource ShellIcon(string path)

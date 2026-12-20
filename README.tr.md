@@ -32,7 +32,9 @@ tarayıcı, dosyalar için bir raf ve renk seçici. Her yerden **Alt+Q**'ya bas,
   gittiğini gösterir; Wi-Fi kodlarında ağ adı görünür ve şifre kopyalanır. *QR oluştur* metni, bağlantıyı ya da Wi-Fi
   bilgilerini QR koda çevirir.
 - **Raf** – dosyaları dock'a (ya da rafa) bırak, sen pencereler arasında gezerken beklesinler; sonra onları bir
-  e-postaya, klasöre, siteye ya da herhangi bir uygulamaya sürükle. Kutu çizerek, Ctrl ya da Shift ile seçebilirsin;
+  e-postaya, klasöre, siteye ya da herhangi bir uygulamaya sürükle. Bir dosyayı ekranın kenarına götürünce, dock gizli
+  olsa bile raf dili dock'un altından kayarak çıkar. Resim, video ve belgelerin önizlemesi görünür; kutu çizerek, Ctrl ya
+  da Shift ile seçebilirsin;
   sürüklerken dosyalar imlecin peşinden gelir. Raf hiçbir dosyayı taşımaz ya da kopyalamaz.
 - **Renk** – büyüteçle ekrandaki herhangi bir pikselin rengini al (HEX, RGB, HSL, son renkler) ya da bütün ekrandan,
   bir alandan veya bir görselden 10 ana rengi, yani temayı çıkar; her rengin alanın ne kadarını kapladığı da görünür.
@@ -64,7 +66,7 @@ tarayıcı, dosyalar için bir raf ve renk seçici. Her yerden **Alt+Q**'ya bas,
 
 ## Kurulum
 
-1. Sürüm sayfasından `Toolbelt-0.0.3-Setup.exe`'yi indirip çalıştır.
+1. Sürüm sayfasından `Toolbelt-0.0.4-Setup.exe`'yi indirip çalıştır.
 2. Kurulum programı dijital olarak imzalı değil, bu yüzden Windows SmartScreen *"Windows bilgisayarınızı korudu"*
    diyebilir. **Ek bilgi → Yine de çalıştır**'a tıkla.
 3. Toolbelt, Ayarlar'dan açmadıkça Windows'la birlikte başlamaz (pano geçmişinin sürekli çalışması için gerekir).
@@ -87,7 +89,7 @@ Gerekenler: .NET 10 SDK; kurulum dosyası için ayrıca Creaps Installer'ın `cr
 ya da CreapsInstaller reposunu bunun yanında tut).
 
 - `Build.cmd` – derler ve uygulamayı `App\Toolbelt.exe`'ye koyar (Toolbelt açıkken de çalışır). Günlük: `build.log`.
-- `Package.cmd` – sürüm derlemesi yapar ve Creaps Installer ile `Dist\Toolbelt-0.0.3-Setup.exe` ile `.sha256`
+- `Package.cmd` – sürüm derlemesi yapar ve Creaps Installer ile `Dist\Toolbelt-0.0.4-Setup.exe` ile `.sha256`
   dosyasını üretir (ayarlar `Installer\manifest.json`'da). Günlük: `package.log`.
 
 Ya da elle: `dotnet build Toolbelt.csproj -c Release`.

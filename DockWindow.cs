@@ -141,6 +141,15 @@ public sealed class DockWindow : Window
         return new Int32Rect((int)p.X, (int)p.Y, Math.Max(1, (int)(_rail.ActualWidth * sc)), Math.Max(1, (int)(_rail.ActualHeight * sc)));
     }
 
+    /// <summary>A tool button's rectangle in physical pixels.</summary>
+    public Int32Rect ButtonRect(string key)
+    {
+        if (!_buttons.TryGetValue(key, out var b) || !b.IsLoaded) return RailRect();
+        double sc = Scale();
+        var p = b.PointToScreen(new Point(0, 0));
+        return new Int32Rect((int)p.X, (int)p.Y, (int)(b.ActualWidth * sc), (int)(b.ActualHeight * sc));
+    }
+
     double Scale() => PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
 
     public Native.Monitor CurrentMonitor() => Native.MonitorAt(_s.AnchorX, _s.AnchorY);
