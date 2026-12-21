@@ -87,6 +87,12 @@ scan.ocr.title=TEXT
 scan.ocr.copied=Text copied to the clipboard.
 scan.ocr.none=No text found in that area.
 scan.ocr.unavailable=Text reading isn't available on this Windows.
+scan.ocr.tr.missing=Turkish letters (ç ğ ı ş…) need Windows' Turkish text recognition pack.
+scan.ocr.tr.install=Install
+scan.ocr.tr.installing=Installing… Windows downloads the pack, this can take a minute or two.
+scan.ocr.tr.done=Installed. Scan again and Turkish letters come through.
+scan.ocr.tr.restart=Installed. Restart Toolbelt to use it.
+scan.ocr.tr.failed=Couldn't install it. You can also add Turkish in Settings › Time & language › Language & region.
 scan.linkHost=Goes to: {0}
 scan.copyRaw=Copy everything
 scan.kind.text=Text
@@ -200,10 +206,25 @@ settings.scan.auto=Notice QR codes in copied images
 settings.scan.auto.desc=Shows the content right after a screenshot with a QR code
 settings.scan.onOpen=Read the screen when Scan opens
 settings.scan.onOpen.desc=No click needed for a QR code on the screen
+settings.scan.ocrLang=Text reading language
+settings.scan.ocrLang.desc=Automatic uses Turkish when it's installed
+settings.scan.ocrLang.auto=Automatic
 settings.shelf.keep=Keep the shelf after a restart
 settings.shelf.keep.desc=Off: the shelf empties when Toolbelt closes
 settings.about=About
 settings.dataFolder=Data folder
+
+# Creaps
+creaps.hub.open=Open Creaps Hub
+creaps.hub.install=Install Creaps Hub
+creaps.hub.installing=Installing…
+creaps.hub.downloading=Downloading… {0}%
+creaps.hub.tip=All Creaps apps in one place
+creaps.hub.started=Creaps Hub is installed and opening.
+creaps.hub.failed=Creaps Hub couldn't be installed right now. Check your connection and try again.
+creaps.feedback=Send feedback
+creaps.feedback.tip=An idea, a bug or a question: opens a ready mail draft
+creaps.coffee=Buy me a coffee
 
 # updates
 update.eyebrow=UPDATE

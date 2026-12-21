@@ -87,6 +87,12 @@ scan.ocr.title=METİN
 scan.ocr.copied=Yazı panoya kopyalandı.
 scan.ocr.none=Bu alanda yazı bulunamadı.
 scan.ocr.unavailable=Bu Windows'ta yazı okuma kullanılamıyor.
+scan.ocr.tr.missing=Türkçe harfler için Windows'un Türkçe metin tanıma paketi gerekiyor.
+scan.ocr.tr.install=Kur
+scan.ocr.tr.installing=Kuruluyor… Windows paketi indiriyor, bir iki dakika sürebilir.
+scan.ocr.tr.done=Kuruldu. Yeniden tarayınca Türkçe harfler doğru okunur.
+scan.ocr.tr.restart=Kuruldu. Kullanmak için Toolbelt'i yeniden başlat.
+scan.ocr.tr.failed=Kurulamadı. Türkçeyi Ayarlar › Saat ve dil › Dil ve bölge bölümünden de ekleyebilirsin.
 scan.linkHost=Gideceği yer: {0}
 scan.copyRaw=Hepsini kopyala
 scan.kind.text=Metin
@@ -200,10 +206,25 @@ settings.scan.auto=Kopyalanan görsellerdeki QR'ı fark et
 settings.scan.auto.desc=QR kodlu bir ekran görüntüsünden hemen sonra içeriğini gösterir
 settings.scan.onOpen=Tara açılınca ekranı oku
 settings.scan.onOpen.desc=Ekrandaki QR kod için tıklamaya gerek kalmaz
+settings.scan.ocrLang=Yazı okuma dili
+settings.scan.ocrLang.desc=Otomatik: Türkçe kuruluysa onu kullanır
+settings.scan.ocrLang.auto=Otomatik
 settings.shelf.keep=Yeniden başlatınca raf kalsın
 settings.shelf.keep.desc=Kapalıysa Toolbelt kapanınca raf boşalır
 settings.about=Hakkında
 settings.dataFolder=Veri klasörü
+
+# Creaps
+creaps.hub.open=Creaps Hub'ı aç
+creaps.hub.install=Creaps Hub'ı kur
+creaps.hub.installing=Kuruluyor…
+creaps.hub.downloading=İndiriliyor… %{0}
+creaps.hub.tip=Tüm Creaps uygulamaları tek yerde
+creaps.hub.started=Creaps Hub kuruldu, açılıyor.
+creaps.hub.failed=Creaps Hub şu an kurulamadı. Bağlantını kontrol edip yeniden dene.
+creaps.feedback=Geri bildirim gönder
+creaps.feedback.tip=Öneri, hata ya da soru: hazır bir mail taslağı açılır
+creaps.coffee=Bana bir kahve ısmarla
 
 # updates
 update.eyebrow=GÜNCELLEME

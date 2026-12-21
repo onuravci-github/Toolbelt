@@ -45,6 +45,8 @@ public sealed class Settings
     public bool AutoQr { get; set; } = true;
     /// <summary>Opening Scan reads the screen at once.</summary>
     public bool ScanOnOpen { get; set; } = true;
+    /// <summary>Windows OCR language tag ("tr", "en-US"…); "" = automatic (Turkish when wanted and installed).</summary>
+    public string OcrLanguage { get; set; } = "";
 
     // shelf
     public bool ShelfKeep { get; set; } = true;
@@ -64,13 +66,15 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        try
+        if (File.Exists(FilePath))
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new Settings();
+            // a file that can't be read is an existing user's: defaults, but never the first-install choices
+            try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new Settings(); }
+            catch { return new Settings(); }
         }
-        catch { }
-        return new Settings { IsFirstRun = true };
+        // the very first run (no settings file yet): start with Windows, in the tray (the Run value passes --tray).
+        // A saved choice is never changed: from now on the file has StartWithWindows.
+        return new Settings { IsFirstRun = true, StartWithWindows = true };
     }
 
     public void Save()

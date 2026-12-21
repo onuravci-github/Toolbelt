@@ -254,4 +254,9 @@ public static class Icons
     public const string Text = "M5 6.5V5h14v1.5 M12 5v14 M9.5 19h5";
     public const string Area = "M4 7V5a1 1 0 0 1 1-1h2 M10 4h4 M17 4h2a1 1 0 0 1 1 1v2 M20 10v4 M20 17v2a1 1 0 0 1-1 1h-2 M14 20h-4 M7 20H5a1 1 0 0 1-1-1v-2 M4 14v-4";
     public const string Qr = "M4.5 4.5h6v6h-6z M13.5 4.5h6v6h-6z M4.5 13.5h6v6h-6z M7 7h1 M16 7h1 M7 16h1 M13.5 13.5h2.5v2.5 M19.5 13.5v1 M16 19.5h3.5v-3";
+    /// <summary>Creaps Hub: four rounded tiles.</summary>
+    public const string Hub = "M6.5 4.5h2.5a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z M15 4.5h2.5a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z M6.5 13h2.5a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2z M16.25 13v6.5 M13 16.25h6.5";
+    public const string Mail = "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M4 7l8 5.6L20 7";
+    /// <summary>A cup with steam, for "Buy me a coffee".</summary>
+    public const string Cup = "M5 10h11v4.2a4.8 4.8 0 0 1-4.8 4.8h-1.4A4.8 4.8 0 0 1 5 14.2z M16 11.5h1.3a2.3 2.3 0 0 1 0 4.6H16 M8.5 3.8c-.9 1 .9 1.9 0 3.2 M12 3.8c-.9 1 .9 1.9 0 3.2 M4.5 21h12";
 }

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Creaps.Updates;
 
 namespace Toolbelt;
 
@@ -48,6 +49,8 @@ public sealed class SettingsView : ToolView
     void Build()
     {
         if (_recording) { StopRecording(); AppRef.ResumeHotkey(); }
+        CreapsHub.Changed -= OnHubChanged;
+        _hubHost = null;
         _sp.Children.Clear();
         _scroll.ScrollToTop();
         switch (_tab)
@@ -118,6 +121,20 @@ public sealed class SettingsView : ToolView
     {
         Row(Loc.T("settings.scan.auto"), Loc.T("settings.scan.auto.desc"), Ui.Toggle(S.AutoQr, v => { S.AutoQr = v; S.Save(); }));
         Row(Loc.T("settings.scan.onOpen"), Loc.T("settings.scan.onOpen.desc"), Ui.Toggle(S.ScanOnOpen, v => { S.ScanOnOpen = v; S.Save(); }));
+        // the text-reading language: only when Windows has more than one recognizer to choose from
+        var langs = OcrService.Installed();
+        if (langs.Count > 1)
+        {
+            var names = new[] { Loc.T("settings.scan.ocrLang.auto") }.Concat(langs.Select(LanguageName)).ToArray();
+            int sel = 1 + langs.FindIndex(t => string.Equals(t, S.OcrLanguage, StringComparison.OrdinalIgnoreCase));
+            Row(Loc.T("settings.scan.ocrLang"), Loc.T("settings.scan.ocrLang.desc"), Ui.Dropdown(names, sel,
+                i => { S.OcrLanguage = i == 0 ? "" : langs[i - 1]; S.Save(); }, 150));
+        }
+    }
+
+    static string LanguageName(string tag)
+    {
+        try { return Loc.Cap(new Windows.Globalization.Language(tag).NativeName); } catch { return tag; }
     }
 
     void ShelfTab()
@@ -147,6 +164,87 @@ public sealed class SettingsView : ToolView
             Row(Loc.T("settings.updates.auto"), Loc.T("settings.updates.auto.desc"), Ui.Toggle(S.CheckForUpdatesAutomatically, v => { S.CheckForUpdatesAutomatically = v; S.Save(); }));
         }
         else Row(null, null, folder, about);
+        CreapsBlock();
+    }
+
+    // ---------- Creaps: Hub, feedback, coffee ----------
+
+    Border _hubHost;
+    TextBlock _hubNote;
+    /// <summary>Tests only: shows the coffee button although it is off, to check its design.</summary>
+    internal static bool PreviewCoffee { get; set; }
+
+    void CreapsBlock()
+    {
+        Section("Creaps");
+        var wrap = new WrapPanel();
+        _hubHost = new Border { Margin = new Thickness(0, 0, 6, 6) };
+        wrap.Children.Add(_hubHost);
+        var mail = PathButton(Loc.T("creaps.feedback"), Icons.Mail, CreapsHub.SendFeedback, Loc.T("creaps.feedback.tip"));
+        mail.Margin = new Thickness(0, 0, 6, 6);
+        wrap.Children.Add(mail);
+        var coffee = CoffeeButton();
+        coffee.Margin = new Thickness(0, 0, 6, 6);
+        coffee.Visibility = CreapsLinks.CoffeeEnabled || PreviewCoffee ? Visibility.Visible : Visibility.Collapsed;
+        wrap.Children.Add(coffee);
+        _sp.Children.Add(wrap);
+        _hubNote = new TextBlock { FontFamily = Ui.Font, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, -2, 0, 4), Visibility = Visibility.Collapsed };
+        _sp.Children.Add(_hubNote);
+        CreapsHub.Changed -= OnHubChanged;
+        CreapsHub.Changed += OnHubChanged;
+        PaintHub();
+    }
+
+    void OnHubChanged()
+    {
+        if (_hubHost == null || Panel == null || !Panel.IsLoaded) return;
+        PaintHub();
+        if (CreapsHub.Message != null && !CreapsHub.Installing)
+        {
+            _hubNote.Text = CreapsHub.Message;
+            _hubNote.Foreground = CreapsHub.Failed ? Ui.B("Danger") : Ui.B("TextDim");
+            _hubNote.Visibility = Visibility.Visible;
+        }
+        else _hubNote.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>"Open Creaps Hub" when it is installed, else "Install Creaps Hub"; while installing, a quiet busy button.</summary>
+    void PaintHub()
+    {
+        Border b;
+        if (CreapsHub.Installing)
+        {
+            string t = CreapsHub.Percent >= 0 ? Loc.F("creaps.hub.downloading", CreapsHub.Percent) : Loc.T("creaps.hub.installing");
+            b = PathButton(t, Icons.Hub, null, null);
+            b.Opacity = 0.75;
+            b.Cursor = Cursors.Wait;
+        }
+        else if (CreapsLinks.HubInstalled) b = PathButton(Loc.T("creaps.hub.open"), Icons.Hub, () => { if (!CreapsLinks.OpenHub()) CreapsHub.Install(); }, Loc.T("creaps.hub.tip"));
+        else b = PathButton(Loc.T("creaps.hub.install"), Icons.Hub, CreapsHub.Install, Loc.T("creaps.hub.tip"));
+        _hubHost.Child = b;
+    }
+
+    /// <summary>A quiet card button with a line icon in front.</summary>
+    static Border PathButton(string text, string icon, Action click, string tip)
+    {
+        var b = Ui.Button(text, click, null, tip: tip, height: 26);
+        ((StackPanel)b.Child).Children.Insert(0, new Border { Child = Ui.Icon(icon, 13, Ui.B("Lavender"), 1.9), Margin = new Thickness(0, 0, 6, 0) });
+        return b;
+    }
+
+    /// <summary>"Buy me a coffee": small, warm amber on the dark card colours, a cup in front.</summary>
+    static Border CoffeeButton()
+    {
+        var warm = Ui.Hex("#FFC285");
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new Border { Child = Ui.Icon(Icons.Cup, 14, warm, 1.8), Margin = new Thickness(0, 0, 6, 0) });
+        sp.Children.Add(Ui.Text(Loc.T("creaps.coffee"), 12, warm, FontWeights.SemiBold));
+        var b = Ui.Clickable(sp, CreapsHub.BuyCoffee, null, 8, Ui.Hex("#2B2026"), Ui.Hex("#382830"), Ui.Hex("#45303A"));
+        b.Height = 26;
+        b.Padding = new Thickness(10, 0, 11, 0);
+        b.BorderBrush = Ui.Hex("#5C3E3A");
+        b.BorderThickness = new Thickness(1);
+        return b;
     }
 
     // ---------- ignored apps: picked from the running apps, shown with their icons ----------
@@ -335,6 +433,7 @@ public sealed class SettingsView : ToolView
 
     public override void Closed()
     {
+        CreapsHub.Changed -= OnHubChanged;
         if (_recording) { StopRecording(); AppRef.ResumeHotkey(); }
     }
 

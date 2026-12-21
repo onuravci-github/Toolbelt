@@ -277,8 +277,9 @@ public sealed class ScanView : ToolView
         catch (Exception ex) { App.LogError(ex); text = null; }
         if (Panel == null || !Panel.IsLoaded) return;
         _results.Children.Clear();
-        if (text == null) { _status.Text = Loc.T("scan.ocr.unavailable"); SetEmpty(Loc.T("scan.ocr.unavailable")); return; }
-        if (text.Trim().Length == 0) { _status.Text = Loc.T("scan.ocr.none"); SetEmpty(Loc.T("scan.ocr.none")); return; }
+        bool trMissing = OcrService.TurkishMissing();
+        if (text == null) { _status.Text = Loc.T("scan.ocr.unavailable"); SetEmpty(Loc.T("scan.ocr.unavailable")); if (trMissing) _results.Children.Add(TurkishNote()); return; }
+        if (text.Trim().Length == 0) { _status.Text = Loc.T("scan.ocr.none"); SetEmpty(Loc.T("scan.ocr.none")); if (trMissing) _results.Children.Add(TurkishNote()); return; }
         // the point of reading text is to copy it: put it on the clipboard at once (it enters the history too)
         try { Clipboard.SetText(text); } catch { }
         _status.Text = Loc.T("scan.ocr.copied");
@@ -296,6 +297,52 @@ public sealed class ScanView : ToolView
         var card = Ui.Card(new StackPanel { Children = { head, box, copy } }, 10, new Thickness(12, 10, 12, 10));
         _results.Children.Add(card);
         Ui.FadeIn(card);
+        if (trMissing) _results.Children.Add(TurkishNote());
+    }
+
+    /// <summary>
+    /// Under the text, when Turkish is wanted but Windows has no Turkish recognizer (ç ğ ı İ ö ş ü come out wrong):
+    /// a calm note with "Install", which adds Windows' Turkish OCR pack (one UAC prompt).
+    /// </summary>
+    UIElement TurkishNote()
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = Ui.Glyph(Ui.GInfo, 13, Ui.B("Lavender"));
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.Margin = new Thickness(0, 1, 9, 0);
+        g.Children.Add(icon);
+        var msg = new TextBlock { Text = Loc.T("scan.ocr.tr.missing"), FontFamily = Ui.Font, FontSize = 11.5, Foreground = Ui.B("TextDim"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(msg, 1);
+        g.Children.Add(msg);
+        Border install = null;
+        install = Ui.Button(Loc.T("scan.ocr.tr.install"), async () =>
+        {
+            install.Visibility = Visibility.Collapsed;
+            msg.Text = Loc.T("scan.ocr.tr.installing");
+            var panel = Panel;
+            panel.KeepOpen++; // the UAC prompt takes the focus: the window must not close
+            int r;
+            try { r = await Task.Run(OcrService.InstallTurkish); }
+            finally { panel.KeepOpen--; }
+            if (!panel.IsLoaded) return;
+            if (r == 2) { msg.Text = Loc.T("scan.ocr.tr.missing"); install.Visibility = Visibility.Visible; return; }
+            msg.Text = Loc.T(r != 0 ? "scan.ocr.tr.failed" : OcrService.TurkishMissing() ? "scan.ocr.tr.restart" : "scan.ocr.tr.done");
+            msg.Foreground = r != 0 ? Ui.B("Danger") : Ui.B("Ok");
+        }, null, height: 26);
+        install.Margin = new Thickness(10, 0, 0, 0);
+        install.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(install, 2);
+        g.Children.Add(install);
+        var note = new Border
+        {
+            Child = g, Background = Ui.B("Bg0"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 8, 8, 8), Margin = new Thickness(0, 8, 0, 8),
+        };
+        Ui.FadeIn(note);
+        return note;
     }
 
     public override bool AcceptsDrop(IDataObject d) =>

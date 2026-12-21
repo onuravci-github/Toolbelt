@@ -481,9 +481,20 @@ public partial class App : Application
         AddPauseItems(m);
         Item(m, Loc.T("dock.settings"), () => OpenTool("settings"));
         m.Items.Add(new Separator());
+        Item(m, Creaps.Updates.CreapsLinks.HubInstalled ? "Creaps Hub" : Loc.T("creaps.hub.install"), OpenOrInstallHub);
         Item(m, Loc.T("tray.quit"), Quit);
         m.IsOpen = true;
         if (PresentationSource.FromVisual(m) is HwndSource hs) SetForegroundWindow(hs.Handle);
+    }
+
+    /// <summary>Tray "Creaps Hub": opens it; if it isn't installed, installs it with the progress shown in Settings.</summary>
+    void OpenOrInstallHub()
+    {
+        if (Creaps.Updates.CreapsLinks.OpenHub()) return;
+        if (Panel?.View.Key == "settings") ClosePanel(trim: false); // reopen on General, where the Hub button is
+        SettingsView.NextTab = 0;
+        OpenTool("settings");
+        CreapsHub.Install();
     }
 
     public void Quit()
