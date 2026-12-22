@@ -17,7 +17,7 @@ public abstract class ToolView
     public abstract string Key { get; }
     public abstract string Title { get; }
     public abstract string IconData { get; }
-    /// <summary>A symbol to use instead of the line icon (settings: the same gear as on the dock).</summary>
+    /// <summary>A symbol to use instead of the line icon (settings: the same as on the dock).</summary>
     public virtual string IconGlyph => null;
     public PanelWindow Panel { get; internal set; }
     protected App AppRef => App.Current;
@@ -49,7 +49,7 @@ public abstract class ToolView
 /// <summary>Lets its child be as tall as it wants (up to a limit) and reports that height, so the window can follow.</summary>
 sealed class FitHost : Decorator
 {
-    public double Limit = 560;
+    public double Limit = 680;
     public double Wanted { get; private set; }
     public event Action Changed;
 
@@ -67,9 +67,9 @@ sealed class FitHost : Decorator
 /// <summary>The tool window next to the dock. No tabs: the dock is the only navigation.</summary>
 public sealed class PanelWindow : Window
 {
-    public const double W = 400, Pad = 16, MinH = 150;
+    public const double W = 440, Pad = 16, MinH = 150;
     /// <summary>Tallest the window gets (smaller on small screens).</summary>
-    public static double H = 560;
+    public static double H = 680;
     public ToolView View { get; }
     readonly Border _toast;
     readonly TextBlock _toastText;
@@ -93,30 +93,30 @@ public sealed class PanelWindow : Window
 
         var tile = new Border
         {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(8), Background = Ui.B("AccentSoft"), Margin = new Thickness(0, 0, 10, 0),
-            Child = view.IconGlyph != null ? Ui.Glyph(view.IconGlyph, 16, Ui.B("Lavender")) : Ui.Icon(view.IconData, 16, Ui.B("Lavender"), 1.9),
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(9), Background = Ui.B("AccentSoft"), Margin = new Thickness(0, 0, 10, 0),
+            Child = view.IconGlyph != null ? Ui.Glyph(view.IconGlyph, 18, Ui.B("Lavender")) : Ui.Icon(view.IconData, 18, Ui.B("Lavender"), 1.9),
         };
-        var title = Ui.Text(view.Title, 15, Ui.B("Text"), FontWeight.SemiBold);
+        var title = Ui.Text(view.Title, 17, Ui.B("Text"), FontWeight.SemiBold);
         var extra = view.HeaderExtras() ?? new Panel();
         extra.Margin = new Thickness(8, 0, 4, 0);
-        var close = Ui.IconButton(Ui.GClose, Loc.T("common.close") + "  (Esc)", () => CloseRequested?.Invoke(), 28, 11);
+        var close = Ui.IconButton(Ui.GClose, Loc.T("common.close") + "  (Esc)", () => CloseRequested?.Invoke(), 32, 15);
         var head = Ui.Cols("Auto,*,Auto,Auto", tile, title, extra, close);
-        head.Margin = new Thickness(16, 11, 10, 10);
+        head.Margin = new Thickness(16, 9, 10, 9); head.Height = 34;
         var headBox = new Border { Child = head, BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(0, 0, 0, 1) };
 
         var root = Ui.Rows("Auto,*,Auto", headBox, view.Body());
         if (view.Footer() is { } foot)
         {
-            var fb = new Border { Child = foot, BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 5, 10, 6) };
+            var fb = new Border { Child = foot, BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 5, 10, 5) };
             Grid.SetRow(fb, 2);
             root.Children.Add(fb);
         }
 
         // "Copied" notice
-        _toastText = Ui.Text("", 12, Brushes.White, FontWeight.SemiBold);
+        _toastText = Ui.Text("", 13, Brushes.White, FontWeight.SemiBold);
         _toast = new Border
         {
-            Child = Ui.Row(7, Ui.Glyph(Ui.GCheck, 12, Ui.B("Ok")), _toastText), Background = Ui.Hex("#2A2C4E"), BorderBrush = Ui.B("Line2"), BorderThickness = new Thickness(1),
+            Child = Ui.Row(7, Ui.Glyph(Ui.GCheck, 14, Ui.B("Ok")), _toastText), Background = Ui.Hex("#2A2C4E"), BorderBrush = Ui.B("Line2"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(15), Padding = new Thickness(12, 6, 14, 7), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, 0, 18), IsVisible = false, IsHitTestVisible = false,
         };
@@ -173,6 +173,8 @@ public sealed class PanelWindow : Window
 
     void OnKeyFirst(object sender, KeyEventArgs e)
     {
+        if (Ui.OpenMenus > 0) return; // an open list gets Esc and the arrow keys first
+        if (e.Key == Key.OemComma && e.KeyModifiers == Ui.Cmd && View.Key != "settings") { e.Handled = true; App.Current.OpenTool("settings"); return; }
         if (e.Key == Key.Escape && KeepOpen == 0) { if (!View.HandleEscape()) CloseRequested?.Invoke(); e.Handled = true; return; }
         if (e.Key == Key.W && e.KeyModifiers == Ui.Cmd) { CloseRequested?.Invoke(); e.Handled = true; return; }
         View.KeyDown(e);

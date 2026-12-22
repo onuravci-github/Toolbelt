@@ -115,6 +115,7 @@ public static unsafe class MacImage
 {
     const string CG = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", IO = "/System/Library/Frameworks/ImageIO.framework/ImageIO";
     [DllImport(IO)] static extern IntPtr CGImageSourceCreateWithData(IntPtr data, IntPtr options);
+    [DllImport(IO)] static extern IntPtr CGImageSourceCreateWithURL(IntPtr url, IntPtr options);
     [DllImport(IO)] static extern IntPtr CGImageSourceCreateImageAtIndex(IntPtr source, nuint index, IntPtr options);
     [DllImport(IO)] static extern IntPtr CGImageSourceCreateThumbnailAtIndex(IntPtr source, nuint index, IntPtr options);
     [DllImport(CG)] static extern nuint CGImageGetWidth(IntPtr image);
@@ -134,15 +135,40 @@ public static unsafe class MacImage
             if (src != IntPtr.Zero) img = CGImageSourceCreateImageAtIndex(src, 0, IntPtr.Zero);
             if (img == IntPtr.Zero) return null;
             // the same picture turned the way the camera was held (iPhone photos)
-            var o = ObjC.Call("NSMutableDictionary", "dictionary");
-            void Set(string key, IntPtr number) { var k = ObjC.Constant("ImageIO", key); if (k != IntPtr.Zero && number != IntPtr.Zero) ObjC.SendVoid(o, ObjC.Sel("setObject:forKey:"), number, k); }
-            Set("kCGImageSourceCreateThumbnailFromImageAlways", ObjC.Call("NSNumber", "numberWithBool:", 1));
-            Set("kCGImageSourceCreateThumbnailWithTransform", ObjC.Call("NSNumber", "numberWithBool:", 1));
-            Set("kCGImageSourceThumbnailMaxPixelSize", ObjC.Call("NSNumber", "numberWithLongLong:", (IntPtr)Math.Max((long)CGImageGetWidth(img), (long)CGImageGetHeight(img))));
-            turned = CGImageSourceCreateThumbnailAtIndex(src, 0, o);
+            turned = CGImageSourceCreateThumbnailAtIndex(src, 0, Turned(Math.Max((long)CGImageGetWidth(img), (long)CGImageGetHeight(img))));
             return FromCGImage(turned != IntPtr.Zero ? turned : img);
         }
         finally { ObjC.Release(turned); ObjC.Release(img); ObjC.Release(src); }
+    }
+
+    /// <summary>Options for a picture whose longer side has at most this many pixels, turned the way the camera was held.</summary>
+    static IntPtr Turned(long px)
+    {
+        var o = ObjC.Call("NSMutableDictionary", "dictionary");
+        void Set(string key, IntPtr number) { var k = ObjC.Constant("ImageIO", key); if (k != IntPtr.Zero && number != IntPtr.Zero) ObjC.SendVoid(o, ObjC.Sel("setObject:forKey:"), number, k); }
+        Set("kCGImageSourceCreateThumbnailFromImageAlways", ObjC.Call("NSNumber", "numberWithBool:", 1));
+        Set("kCGImageSourceCreateThumbnailWithTransform", ObjC.Call("NSNumber", "numberWithBool:", 1));
+        Set("kCGImageSourceThumbnailMaxPixelSize", ObjC.Call("NSNumber", "numberWithLongLong:", (IntPtr)px));
+        return o;
+    }
+
+    /// <summary>
+    /// A picture file (JPEG, PNG, HEIC, TIFF, camera files, Photoshop…) made small while it is read. macOS does it inside this process,
+    /// without another program that could fail to answer. Null if it can't. For a background thread.
+    /// </summary>
+    public static Pix DecodeFile(string path, int px)
+    {
+        if (!MacNative.Mac) return null;
+        using var pool = ObjC.Pool.Open();
+        IntPtr src = IntPtr.Zero, img = IntPtr.Zero;
+        try
+        {
+            var url = ObjC.FileUrl(path);
+            if (url != IntPtr.Zero) src = CGImageSourceCreateWithURL(url, IntPtr.Zero);
+            if (src != IntPtr.Zero) img = CGImageSourceCreateThumbnailAtIndex(src, 0, Turned(px));
+            return FromCGImage(img);
+        }
+        finally { ObjC.Release(img); ObjC.Release(src); }
     }
 
     /// <summary>Draws the image into sRGB pixels, so colours are the same numbers on every display profile.</summary>

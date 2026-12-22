@@ -32,7 +32,7 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         // Avalonia looks for the app menu only once, right after this method; without one it shows its own "About Avalonia"
-        var settings = new NativeMenuItem(Loc.T("dock.settings"));
+        var settings = new NativeMenuItem(Loc.T("mac.settings"));
         settings.Click += (_, _) => OpenTool("settings");
         NativeMenu.SetMenu(this, new NativeMenu { settings });
         // ⌃-click opens the right-click menu on a Mac
@@ -61,6 +61,7 @@ public partial class App : Application
                 Hotkey.Clear(); _watch?.Dispose(); Store.OnExit();
                 // a system call that never came back must not keep the app (and an update) waiting
                 new Thread(() => { Thread.Sleep(3000); MacNative.ExitNow(0); }) { IsBackground = true }.Start();
+                MacNative.EndIfStuck();
             };
             // started at login: nothing on screen, only the menu bar icon and ⌃⌥Q; opened by hand: the dock shows once
             StartCore(showDock: life.Args?.Contains(AppPaths.ArgTray) != true);
@@ -410,7 +411,7 @@ public partial class App : Application
             m.Add(Loc.T(key), () => { ClosePanel(); Dock.SetEdge(e); }, S.Edge == e);
         m.Line();
         if (Store.IsPaused) m.Add(Loc.T("clip.resume"), () => Store.Pause(TimeSpan.Zero)); else m.Add(Loc.T("clip.pause10"), () => Store.Pause(TimeSpan.FromMinutes(10)));
-        m.Line().Add(Loc.T("dock.settings"), () => OpenTool("settings")).Add(Loc.T("tray.quit"), Quit);
+        m.Line().Add(Loc.T("mac.settings"), () => OpenTool("settings")).Add(Loc.T("tray.quit"), Quit);
     }
 
     internal NativeMenu TrayMenu => _tray?.Menu;
@@ -436,19 +437,24 @@ public partial class App : Application
     {
         var texts = new List<(NativeMenuItem Item, Func<string> Text)>();
         NativeMenuItem I(Func<string> text, Action act) { var i = new NativeMenuItem(text()); i.Click += (_, _) => act(); texts.Add((i, text)); return i; }
-        var show = I(() => Loc.T("tray.show") + (HotkeyOk ? "   " + HotkeyName : ""), () => { RememberApp(); Dock.ShowDock(activate: true); });
+        KeyGesture ShownKey() => Keys.Gesture(S.HotkeyMods, S.HotkeyKey, S.HotkeyLetter);
+        var show = I(() => Loc.T("tray.show") + (HotkeyOk && ShownKey() == null ? "   " + HotkeyName : ""), () => { RememberApp(); Dock.ShowDock(activate: true); });
         var pause = I(() => Loc.T(Store.IsPaused ? "clip.resume" : "clip.pause10"), () => Store.Pause(Store.IsPaused ? TimeSpan.Zero : TimeSpan.FromMinutes(10)));
         _menuBarTexts = () =>
         {
             foreach (var (item, text) in texts) if (item.Header != text()) item.Header = text();
-            if (NativeMenu.GetMenu(this)?.Items.FirstOrDefault() is NativeMenuItem s) s.Header = Loc.T("dock.settings"); // the app menu
+            var key = HotkeyOk ? ShownKey() : null;
+            if (!Equals(show.Gesture, key)) show.Gesture = key;
+            if (NativeMenu.GetMenu(this)?.Items.FirstOrDefault() is NativeMenuItem s) s.Header = Loc.T("mac.settings"); // the app menu
         };
         var menu = new NativeMenu();
         menu.Add(show);
         foreach (var t in DockWindow.Tools) menu.Add(I(() => Loc.T(t.Name), () => OpenTool(t.Key)));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(pause);
-        menu.Add(I(() => Loc.T("dock.settings"), () => OpenTool("settings")));
+        var settings = I(() => Loc.T("mac.settings"), () => OpenTool("settings"));
+        settings.Gesture = new KeyGesture(Key.OemComma, KeyModifiers.Meta);
+        menu.Add(settings);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(I(() => Loc.T("tray.quit"), Quit));
         menu.NeedsUpdate += (_, _) => _menuBarTexts();

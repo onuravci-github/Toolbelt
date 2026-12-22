@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Creaps.Updates;
 
@@ -155,22 +156,22 @@ public sealed class UpdateNotice : CornerCard
 {
     public static void Show(MacUpdate.Release r, Settings s, bool failed = false) => new UpdateNotice(r, s, failed).Appear();
 
-    UpdateNotice(MacUpdate.Release r, Settings s, bool failed) : base(new Panel(), 340)
+    UpdateNotice(MacUpdate.Release r, Settings s, bool failed) : base(new Panel(), 370)
     {
-        var tile = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(9), Background = Ui.B("AccentSoft"), Child = Ui.Glyph(Ui.GDownload, 16, Ui.B("Lavender")) };
-        var titles = new StackPanel { Children = { Ui.Text(Loc.T("update.eyebrow"), 10.5, Ui.B("Lavender"), FontWeight.Bold), Ui.Text(failed ? $"{AppPaths.Name} {r.Version}" : Loc.F("update.ready", AppPaths.Name, r.Version), 13.5, weight: FontWeight.SemiBold) } };
+        var tile = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Ui.B("AccentSoft"), Child = Ui.Glyph(Ui.GDownload, 19, Ui.B("Lavender")) };
+        var titles = new StackPanel { Children = { Ui.Text(Loc.T("update.eyebrow"), 12, Ui.B("Lavender"), FontWeight.Bold), Ui.Text(failed ? $"{AppPaths.Name} {r.Version}" : Loc.F("update.ready", AppPaths.Name, r.Version), 15, weight: FontWeight.SemiBold) } };
         var sp = new StackPanel { Children = { Ui.Row(10, tile, titles) } };
         if (r.Notes.Length > 0)
         {
-            var head = Ui.Text(Loc.T("update.whatsnew"), 11, Ui.B("TextDim"), FontWeight.SemiBold);
+            var head = Ui.Text(Loc.T("update.whatsnew"), 12, Ui.B("TextDim"), FontWeight.SemiBold);
             head.Margin = new Thickness(0, 8, 0, 0);
-            var notes = Ui.Scroll(Ui.Wrapped(r.Notes, 12, Ui.B("TextDim")));
+            var notes = Ui.Scroll(Ui.Wrapped(r.Notes, 13, Ui.B("TextDim")));
             notes.MaxHeight = 120; notes.Margin = new Thickness(0, 4, 0, 0);
             sp.Children.Add(head);
             sp.Children.Add(notes);
         }
         bool can = !failed && (MacUpdate.CanReplace || !MacNative.Mac);
-        var status = Ui.Wrapped(Loc.T(failed ? "mac.update.failed" : can ? "mac.update.text" : "mac.update.norights"), 11, Ui.B(failed ? "Danger" : "TextFaint"));
+        var status = Ui.Wrapped(Loc.T(failed ? "mac.update.failed" : can ? "mac.update.text" : "mac.update.norights"), 12, Ui.B(failed ? "Danger" : "TextFaint"));
         status.Margin = new Thickness(0, 8, 0, 10);
         sp.Children.Add(status);
         var page = Ui.Button(Loc.T("mac.update.page"), () => { Files.OpenUrl(MacUpdate.Page); Close(); }, Ui.GOpen, accent: !can);
@@ -184,11 +185,13 @@ public sealed class UpdateNotice : CornerCard
             {
                 App.LogError(e);
                 status.Text = Loc.T("mac.update.failed"); status.Foreground = Ui.B("Danger");
-                buttons.Children[0] = page; buttons.IsVisible = true;
+                buttons.Children[^1] = page; buttons.IsVisible = true;
             }
         }, accent: true);
-        buttons = Ui.Row(6, can ? update : page, Ui.Button(Loc.T(failed ? "common.close" : "update.later"), Close));
-        if (!failed) buttons.Children.Add(Ui.Button(Loc.T("update.skip"), () => { s.SkippedVersion = r.Version; s.Save(); Close(); }));
+        // the main button at the right, as in every Mac dialog
+        buttons = Ui.Row(8, Ui.Button(Loc.T(failed ? "common.close" : "update.later"), Close), can ? update : page);
+        if (!failed) buttons.Children.Insert(0, Ui.Button(Loc.T("update.skip"), () => { s.SkippedVersion = r.Version; s.Save(); Close(); }));
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
         sp.Children.Add(buttons);
         ((Border)Content).Child = sp;
     }

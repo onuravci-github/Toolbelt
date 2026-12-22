@@ -32,7 +32,8 @@ public sealed class ClipboardView : ToolView
 
     public override Control HeaderExtras()
     {
-        var (box, tb) = Ui.SearchBox(Loc.T("clip.search"), 150);
+        var (box, tb) = Ui.SearchBox(Loc.T("clip.search"), 180);
+        Ui.Tip(box, "⌘F");
         _search = tb;
         tb.TextChanged += (_, _) => { _sel = -1; Rebuild(); };
         return box;
@@ -40,13 +41,13 @@ public sealed class ClipboardView : ToolView
 
     public override Control Body()
     {
-        var filter = Ui.Segmented(new[] { Loc.T("clip.recent"), Loc.T("clip.pinned") }, 0, i => { _filter = i; _sel = -1; Rebuild(); });
-        _pausedPill = Ui.Button(Loc.T("clip.paused"), () => Store.Pause(TimeSpan.Zero), Ui.GPlay, tip: Loc.T("clip.resume"), height: 24);
+        var filter = Ui.Segmented(new[] { Loc.T("clip.recent"), Loc.T("clip.pinned") }, 0, i => { _filter = i; _sel = -1; Rebuild(); }, tabs: true);
+        _pausedPill = Ui.Button(Loc.T("clip.paused"), () => Store.Pause(TimeSpan.Zero), Ui.GPlay, tip: Loc.T("clip.resume"), height: 30);
         var bar = Ui.Cols("Auto,*,Auto", filter, new Panel(), _pausedPill);
         bar.Margin = new Thickness(16, 10, 16, 8);
         _noteHost = new Border { Margin = new Thickness(16, 0, 16, 8) };
         _list = new StackPanel { Margin = new Thickness(16, 0, 14, 12) };
-        _preview = new Panel { IsVisible = false, Background = Ui.B("Bg1"), MinHeight = 330 };
+        _preview = new Panel { IsVisible = false, Background = Ui.B("Bg1"), MinHeight = 380 };
         var g = Ui.Rows("Auto,Auto,*", bar, _noteHost, Ui.Scroll(_list));
         Grid.SetRowSpan(_preview, 3);
         g.Children.Add(_preview);
@@ -81,10 +82,10 @@ public sealed class ClipboardView : ToolView
     public override Control Footer()
     {
         var dot = new Ellipse { Width = 6, Height = 6, Fill = Ui.B("Ok"), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        _footerText = Ui.Text("", 11.5, Ui.B("TextFaint"));
+        _footerText = Ui.Text("", 12, Ui.B("TextFaint"));
         Border trash = null;
         trash = Ui.IconButton(Ui.GDelete, Loc.T("clip.clear"), () =>
-            Ui.Menu().Add(Loc.T("clip.clear.unpinned"), () => Store.Clear(false)).Add(Loc.T("clip.clear.all"), () => Store.Clear(true)).Show(trash, PlacementMode.TopEdgeAlignedRight), 26, 14);
+            Ui.Menu().Add(Loc.T("clip.clear.unpinned"), () => Store.Clear(false)).Add(Loc.T("clip.clear.all"), () => Store.Clear(true)).Show(trash, PlacementMode.TopEdgeAlignedRight), 30, 17);
         UpdateFooter();
         return Ui.Cols("Auto,*,Auto", dot, _footerText, trash);
     }
@@ -139,8 +140,8 @@ public sealed class ClipboardView : ToolView
             _list.Children.Add(grid);
             if (images.Count > 6)
             {
-                var more = Ui.Clickable(Ui.Text(_allImages ? Loc.T("clip.images.less") : Loc.F("clip.images.more", images.Count - 6), 11.5, Ui.B("Lavender")), () => { _allImages = !_allImages; Rebuild(); });
-                more.Padding = new Thickness(8, 3, 8, 4);
+                var more = Ui.Clickable(Ui.Text(_allImages ? Loc.T("clip.images.less") : Loc.F("clip.images.more", images.Count - 6), 13, Ui.B("Lavender")), () => { _allImages = !_allImages; Rebuild(); });
+                more.Padding = new Thickness(8, 5, 8, 5);
                 more.HorizontalAlignment = HorizontalAlignment.Left;
                 more.Margin = new Thickness(-4, -2, 0, 6);
                 _list.Children.Add(more);
@@ -158,8 +159,8 @@ public sealed class ClipboardView : ToolView
 
     static Control Empty(string text)
     {
-        var t = Ui.Wrapped(text, 12, Ui.B("TextFaint"), center: true);
-        t.MaxWidth = 280; t.Margin = new Thickness(0, 10, 0, 0);
+        var t = Ui.Wrapped(text, 13, Ui.B("TextFaint"), center: true);
+        t.MaxWidth = 310; t.Margin = new Thickness(0, 10, 0, 0);
         return new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 28, 0, 20), Children = { Ui.Icon(Icons.Clipboard, 34, Ui.B("Line2"), 1.4), t } };
     }
 
@@ -168,20 +169,21 @@ public sealed class ClipboardView : ToolView
         var img = new Border { CornerRadius = new CornerRadius(8), Background = Ui.B("Bg0") };
         if (Pix.Load(File.Exists(it.ThumbPath) ? it.ThumbPath : it.ImagePath, 400) is { } p) img.Background = new ImageBrush(p.ToBitmap()) { Stretch = Stretch.UniformToFill };
 
-        var pin = Ui.IconButton(Ui.GPin, it.Pinned ? Loc.T("clip.unpin") : Loc.T("clip.pin"), () => Store.TogglePin(it), 22, 12, it.Pinned ? Ui.B("Lavender") : Brushes.White, Ui.Hex("#AA14152A"));
-        pin.CornerRadius = new CornerRadius(11);
-        pin.HorizontalAlignment = HorizontalAlignment.Right; pin.VerticalAlignment = VerticalAlignment.Top; pin.Margin = new Thickness(0, 5, 5, 0);
+        var pin = Ui.IconButton(Ui.GPin, it.Pinned ? Loc.T("clip.unpin") : Loc.T("clip.pin"), () => Store.TogglePin(it), 28, 14, it.Pinned ? Ui.B("Lavender") : Brushes.White, Ui.Hex("#AA14152A"));
+        // drawn smaller than the part that can be clicked, so it covers less of the picture
+        pin.CornerRadius = new CornerRadius(14); pin.BorderThickness = new Thickness(2); pin.BorderBrush = Brushes.Transparent; pin.BackgroundSizing = BackgroundSizing.InnerBorderEdge;
+        pin.HorizontalAlignment = HorizontalAlignment.Right; pin.VerticalAlignment = VerticalAlignment.Top; pin.Margin = new Thickness(0, 3, 3, 0);
         // the copy button is part of the card; clicking anywhere else opens the preview
-        var copy = Ui.IconButton(Ui.GCopy, Pastes ? Loc.T("clip.paste") : Loc.T("common.copy"), () => AppRef.UseClipItem(it), 26, 13, Brushes.White, Ui.B("AccentGrad"));
+        var copy = Ui.IconButton(Ui.GCopy, Pastes ? Loc.T("clip.paste") : Loc.T("common.copy"), () => AppRef.UseClipItem(it), 28, 15, Brushes.White, Ui.B("AccentGrad"));
         copy.HorizontalAlignment = HorizontalAlignment.Right; copy.VerticalAlignment = VerticalAlignment.Bottom; copy.Margin = new Thickness(0, 0, 5, 5);
         var size = new Border
         {
-            Child = Ui.Text($"{it.Width}×{it.Height}", 9.5, Brushes.White), Background = Ui.Hex("#99101122"), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1),
+            Child = Ui.Text($"{it.Width}×{it.Height}", 11, Brushes.White), Background = Ui.Hex("#B0101122"), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(5, 0, 0, 5), IsHitTestVisible = false,
         };
         var outer = Ui.Tip(new Border
         {
-            Child = new Panel { Children = { img, size, pin, copy } }, Height = 70, Margin = new Thickness(3), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1.5),
+            Child = new Panel { Children = { img, size, pin, copy } }, Height = 80, Margin = new Thickness(3), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1.5),
             BorderBrush = Ui.B("Line"), Cursor = new Cursor(StandardCursorType.Hand), ContextMenu = ItemMenu(it),
         }, Loc.T("clip.preview.tip"));
         void Hover(bool on) { copy.IsVisible = size.IsVisible = on; pin.IsVisible = on || it.Pinned; }
@@ -196,25 +198,28 @@ public sealed class ClipboardView : ToolView
 
     Panel _preview;
     ClipItem _previewItem;
+    internal bool Previewing => _previewItem != null;
 
     internal void ShowPreview(ClipItem it)
     {
         _previewItem = it;
         _preview.Children.Clear();
-        var back = Ui.IconButton(Ui.GBack, Loc.T("clip.preview.back") + "  (Esc)", ClosePreview, 28, 14, Ui.B("Text"));
-        var info = Ui.Text($"{it.Width} × {it.Height} · {Ui.Ago(it.Time)}" + (it.Source != null ? " · " + it.Source : ""), 11.5, Ui.B("TextDim"));
-        info.Margin = new Thickness(6, 0, 8, 0);
-        var use = Ui.Button(Pastes ? Loc.T("clip.paste") : Loc.T("common.copy"), () => AppRef.UseClipItem(it), Ui.GCopy, accent: true);
+        var back = Ui.Button(Title, ClosePreview, Ui.GBack, tip: Loc.T("clip.preview.back") + "  (Esc, ⌘←)", height: 34);
+        ((TextBlock)((StackPanel)back.Child).Children[1]).FontSize = 14;
+        back.HorizontalAlignment = HorizontalAlignment.Left;
+        var info = Ui.Text($"{it.Width} × {it.Height} · {Ui.Ago(it.Time)}" + (it.Source != null ? " · " + it.Source : ""), 12, Ui.B("TextDim"));
+        info.HorizontalAlignment = HorizontalAlignment.Center; info.Margin = new Thickness(14, 0, 14, 12);
+        var use = Ui.Button(Pastes ? Loc.T("clip.paste") : Loc.T("common.copy"), () => AppRef.UseClipItem(it), Ui.GCopy, accent: true, height: 34);
         use.Margin = new Thickness(6, 0, 0, 0);
-        var bar = Ui.Cols("Auto,*,Auto", back, info, Ui.Row(0,
-            Ui.IconButton(Ui.GPin, it.Pinned ? Loc.T("clip.unpin") : Loc.T("clip.pin"), () => { Store.TogglePin(it); ShowPreview(it); }, 28, 14, it.Pinned ? Ui.B("Lavender") : Ui.B("TextDim")),
-            Ui.IconButton(Ui.GSave, Loc.T("clip.saveAs"), () => SaveImage(it), 28, 14),
-            Ui.IconButton(Ui.GDelete, Loc.T("common.delete"), () => { ClosePreview(); Store.Remove(it); }, 28, 14), use));
-        bar.Margin = new Thickness(10, 8, 12, 6);
+        var bar = Ui.Cols("Auto,*,Auto", back, new Panel(), Ui.Row(2,
+            Ui.IconButton(Ui.GPin, it.Pinned ? Loc.T("clip.unpin") : Loc.T("clip.pin"), () => { Store.TogglePin(it); ShowPreview(it); }, 34, 18, it.Pinned ? Ui.B("Lavender") : Ui.B("TextDim")),
+            Ui.IconButton(Ui.GSave, Loc.T("clip.saveAs"), () => SaveImage(it), 34, 18),
+            Ui.IconButton(Ui.GDelete, Loc.T("common.delete"), () => { ClosePreview(); Store.Remove(it); }, 34, 18), use));
+        bar.Margin = new Thickness(14, 10, 14, 8);
 
-        var img = Ui.Tip(new Image { Source = Pix.Load(it.ImagePath, 1200)?.ToBitmap(), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Cursor = new Cursor(StandardCursorType.Hand) }, Pastes ? Loc.T("clip.preview.useTip") : Loc.T("mac.clip.copyTip"));
+        var img = Ui.Tip(new Image { Source = Pix.Load(it.ImagePath, 1200)?.ToBitmap(), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }, Pastes ? Loc.T("clip.preview.useTip") : Loc.T("mac.clip.copyTip"));
         Ui.OnClick(img, _ => AppRef.UseClipItem(it));
-        var root = Ui.Rows("Auto,*", bar, new Border { Child = img, Margin = new Thickness(14, 2, 14, 14), MaxHeight = 400 });
+        var root = Ui.Rows("Auto,*,Auto", bar, new Border { Child = img, Margin = new Thickness(14, 2, 14, 8), MaxHeight = 440 }, info);
         _preview.Children.Add(root);
         _preview.IsVisible = true;
         Ui.FadeIn(root, 100);
@@ -243,20 +248,20 @@ public sealed class ClipboardView : ToolView
             ? it.Files.Count == 1 ? Name(it.Files[0]) : Loc.F("clip.files", it.Files.Count, string.Join(", ", it.Files.Take(3).Select(Name)))
             : OneLine(it.Text);
         if (it.ExpiresAt != null) shown = Mask(shown);
-        var t = Ui.Text(shown, 12.5);
+        var t = Ui.Text(shown);
         t.Margin = new Thickness(2, 0, 8, 0);
 
-        var pin = Ui.IconButton(Ui.GPin, it.Pinned ? Loc.T("clip.unpin") : Loc.T("clip.pin"), () => Store.TogglePin(it), 24, 12, it.Pinned ? Ui.B("Lavender") : Ui.B("TextDim"));
-        var del = Ui.IconButton(Ui.GDelete, Loc.T("common.delete"), () => Store.Remove(it), 24, 12);
-        var time = Ui.Text(it.ExpiresAt != null ? Loc.T("clip.sensitive") : Ui.Ago(it.Time), 11, Ui.B("TextFaint"));
+        var pin = Ui.IconButton(Ui.GPin, it.Pinned ? Loc.T("clip.unpin") : Loc.T("clip.pin"), () => Store.TogglePin(it), 28, 15, it.Pinned ? Ui.B("Lavender") : Ui.B("TextDim"));
+        var del = Ui.IconButton(Ui.GDelete, Loc.T("common.delete"), () => Store.Remove(it), 28, 15);
+        var time = Ui.Text(it.ExpiresAt != null ? Loc.T("clip.sensitive") : Ui.Ago(it.Time), 12, Ui.B("TextFaint"));
         time.Margin = new Thickness(4, 0);
-        var copy = Ui.IconButton(Ui.GCopy, Loc.T("common.copy"), () => AppRef.UseClipItem(it, paste: false), 28, 14, Ui.B("Lavender"));
-        var g = Ui.Cols("32,*,Auto,Auto", Ui.Glyph(glyph, 15, it.Kind == ClipKind.Link ? Ui.B("Lavender") : Ui.B("TextDim")), t, Ui.Row(0, pin, del, time), copy);
-        g.Height = 36;
+        var copy = Ui.IconButton(Ui.GCopy, Loc.T("common.copy"), () => AppRef.UseClipItem(it, paste: false), 30, 16, Ui.B("Lavender"));
+        var g = Ui.Cols("36,*,Auto,Auto", Ui.Glyph(glyph, 17, it.Kind == ClipKind.Link ? Ui.B("Lavender") : Ui.B("TextDim")), t, Ui.Row(0, pin, del, time), copy);
+        g.Height = 40;
 
         var row = new Border
         {
-            Child = g, Background = Ui.B("Card"), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 0, 4), Cursor = new Cursor(StandardCursorType.Hand),
+            Child = g, Background = Ui.B("Card"), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 0, 4),
             BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Padding = new Thickness(0, 0, 4, 0), ContextMenu = ItemMenu(it),
         };
         if (it.Kind != ClipKind.Files && it.ExpiresAt == null) Ui.Tip(row, it.Text.Length > 600 ? it.Text[..600] + "…" : it.Text);
@@ -305,8 +310,10 @@ public sealed class ClipboardView : ToolView
 
     public override void KeyDown(KeyEventArgs e)
     {
+        if (e.Key == Avalonia.Input.Key.F && e.KeyModifiers == Ui.Cmd) { if (_previewItem != null) ClosePreview(); _search.Focus(); _search.SelectAll(); e.Handled = true; return; }
         if (_previewItem != null)
         {
+            if (e.KeyModifiers == Ui.Cmd && (e.Key == Avalonia.Input.Key.Left || e.PhysicalKey == PhysicalKey.BracketLeft)) { ClosePreview(); e.Handled = true; return; }
             var imgs = _visible.Where(v => v.Item.Kind == ClipKind.Image).Select(v => v.Item).ToList();
             int i = imgs.IndexOf(_previewItem);
             if (e.Key == Avalonia.Input.Key.Enter) { AppRef.UseClipItem(_previewItem); e.Handled = true; }

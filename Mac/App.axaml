@@ -1,7 +1,7 @@
-<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="clr-namespace:Toolbelt"
              x:Class="Toolbelt.App" RequestedThemeVariant="Dark" Name="Toolbelt">
   <Application.Resources>
-    <!-- the same palette as the Windows version (App.xaml) -->
+    <!-- the same palette as the Windows version (App.xaml); only TextFaint is lighter, so small notes can be read on every surface -->
     <SolidColorBrush x:Key="Bg0" Color="#0D0E1A"/>
     <SolidColorBrush x:Key="Bg1" Color="#141528"/>
     <SolidColorBrush x:Key="Card" Color="#1B1C33"/>
@@ -11,7 +11,7 @@
     <SolidColorBrush x:Key="Line2" Color="#35385C"/>
     <SolidColorBrush x:Key="Text" Color="#EEEDFB"/>
     <SolidColorBrush x:Key="TextDim" Color="#9E9DC2"/>
-    <SolidColorBrush x:Key="TextFaint" Color="#686A8E"/>
+    <SolidColorBrush x:Key="TextFaint" Color="#898BB0"/>
     <SolidColorBrush x:Key="Accent" Color="#8B6CFF"/>
     <SolidColorBrush x:Key="AccentHi" Color="#A48BFF"/>
     <SolidColorBrush x:Key="Lavender" Color="#C9BBFF"/>
@@ -30,6 +30,48 @@
     <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#FFFFFF"/>
     <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+    <!-- scroll bars: a rounded thumb, no arrows, no track -->
+    <ControlTheme x:Key="ScrollThumb" TargetType="Thumb">
+      <Setter Property="Template"><ControlTemplate><Border Name="b" CornerRadius="4" Background="#3B3E66" Margin="1"/></ControlTemplate></Setter>
+      <Style Selector="^:pointerover /template/ Border#b"><Setter Property="Background" Value="#565A8C"/></Style>
+      <Style Selector="^:pressed /template/ Border#b"><Setter Property="Background" Value="{StaticResource Accent}"/></Style>
+    </ControlTheme>
+    <ControlTheme x:Key="ScrollPage" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="AllowAutoHide" Value="False"/>
+      <Style Selector="^:vertical">
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Grid Background="{TemplateBinding Background}">
+              <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}" DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}" Orientation="Vertical" IsDirectionReversed="True">
+                <Track.DecreaseButton><RepeatButton Name="PART_PageUpButton" Theme="{StaticResource ScrollPage}"/></Track.DecreaseButton>
+                <Track.IncreaseButton><RepeatButton Name="PART_PageDownButton" Theme="{StaticResource ScrollPage}"/></Track.IncreaseButton>
+                <Thumb Theme="{StaticResource ScrollThumb}" MinHeight="24"/>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter>
+      </Style>
+      <Style Selector="^:horizontal">
+        <Setter Property="Height" Value="10"/>
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Grid Background="{TemplateBinding Background}">
+              <Track Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}" DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}" Orientation="Horizontal">
+                <Track.DecreaseButton><RepeatButton Name="PART_PageUpButton" Theme="{StaticResource ScrollPage}"/></Track.DecreaseButton>
+                <Track.IncreaseButton><RepeatButton Name="PART_PageDownButton" Theme="{StaticResource ScrollPage}"/></Track.IncreaseButton>
+                <Thumb Theme="{StaticResource ScrollThumb}" MinWidth="24"/>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter>
+      </Style>
+    </ControlTheme>
   </Application.Resources>
 
   <Application.Styles>
@@ -38,15 +80,16 @@
     </FluentTheme>
 
     <Style Selector="Window"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+    <Style Selector=":is(TextBlock)"><Setter Property="LineHeight" Value="{Binding $self.FontSize, Converter={x:Static t:LineRoom.I}}"/></Style>
     <Style Selector="ToolTip"><Setter Property="Background" Value="#22243F"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="{StaticResource Line2}"/><Setter Property="MaxWidth" Value="420"/><Setter Property="FontSize" Value="12"/><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="9,5"/></Style>
 
     <!-- the frame is drawn around the text box by Ui.Input -->
-    <Style Selector="TextBox"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="CaretBrush" Value="{StaticResource Lavender}"/><Setter Property="SelectionBrush" Value="{StaticResource Accent}"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="TextBox"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="PlaceholderForeground" Value="{StaticResource TextFaint}"/><Setter Property="LineHeight" Value="18"/><Setter Property="CaretBrush" Value="{StaticResource Lavender}"/><Setter Property="SelectionBrush" Value="{StaticResource Accent}"/><Setter Property="FontSize" Value="13"/></Style>
     <Style Selector="TextBox /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="TextBox:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="TextBox:focus"><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
 
-    <Style Selector="MenuItem"><Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="0"/></Style>
+    <Style Selector="MenuItem"><Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="10,7"/><Setter Property="MinHeight" Value="0"/></Style>
   </Application.Styles>
 </Application>

@@ -22,7 +22,7 @@ public static class MacBoard
     /// Everything of the pasteboard happens on this one thread: the content often comes from the app that copied it, and macOS may
     /// put a question on the screen first. Neither may hold up the dock.
     /// </summary>
-    static readonly Worker Thread_ = new("Pasteboard");
+    static readonly Worker Thread_ = new("Pasteboard", spares: 0); // NSPasteboard is not for two threads at once
     public static Task<T> Ask<T>(Func<T> read, T otherwise, int ms = 5000) => Thread_.Ask(read, otherwise, ms);
 
     static IntPtr _private;

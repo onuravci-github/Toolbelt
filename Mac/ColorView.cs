@@ -31,7 +31,7 @@ public sealed class ColorView : ToolView
 
     public override Control Body()
     {
-        var cap = Ui.Text(Loc.T("color.palette"), 10.5, Ui.B("Lavender"), FontWeight.Bold);
+        var cap = Ui.Text(Loc.T("color.palette"), 12, Ui.B("Lavender"), FontWeight.Bold);
         cap.Margin = new Thickness(2, 14, 0, 7);
         _permission = new Border { IsVisible = false, Margin = new Thickness(0, 0, 0, 10) };
         var sp = new StackPanel { Margin = new Thickness(16, 12, 16, 14), Children = { _permission, PickerCard(), cap, PaletteCard() } };
@@ -55,30 +55,30 @@ public sealed class ColorView : ToolView
         // the swatch (the pick button) sits on the side nearest the dock, so the mouse travels as little as possible
         bool swatchLeft = S.Edge == DockEdge.Left;
         // click it, then click any colour on the screen
-        _pipette = Ui.Icon(Icons.Pipette, 22, Brushes.White, 2);
+        _pipette = Ui.Icon(Icons.Pipette, 24, Brushes.White, 2);
         _pipette.HorizontalAlignment = HorizontalAlignment.Center;
         _swatch = Ui.Tip(new Border
         {
-            Width = 76, Height = 76, CornerRadius = new CornerRadius(14), BorderBrush = Ui.Hex("#22FFFFFF"), BorderThickness = new Thickness(1),
-            VerticalAlignment = VerticalAlignment.Top, Cursor = new Cursor(StandardCursorType.Hand), Child = _pipette,
+            Width = 84, Height = 84, CornerRadius = new CornerRadius(14), BorderBrush = Ui.Hex("#22FFFFFF"), BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Top, Child = _pipette,
         }, Loc.T("color.pick.tip"));
         _swatch.PointerEntered += (_, _) => _swatch.BorderBrush = Brushes.White;
         _swatch.PointerExited += (_, _) => _swatch.BorderBrush = Ui.Hex("#22FFFFFF");
         Ui.OnClick(_swatch, async _ => await Pick());
 
-        var (hexBox, hex) = Ui.Input("", "#RRGGBB", 30);
+        var (hexBox, hex) = Ui.Input("", "#RRGGBB", 32);
         hex.FontFamily = Ui.Mono; hex.FontSize = 14; hex.FontWeight = FontWeight.SemiBold; hex.MaxLength = 7;
         _hex = hex;
         hex.TextChanged += (_, _) => { if (!_settingHex && ColorText.TryParse(hex.Text, out var c)) SetColor(c, remember: false, fromHex: true); };
         hex.LostFocus += (_, _) => { if (ColorText.TryParse(hex.Text, out var c)) Remember(c); };
-        var copyHex = Ui.IconButton(Ui.GCopy, Loc.T("common.copy"), () => AppRef.CopyText(ColorText.Hex(_cur)), 30, 14, Ui.B("Lavender"));
+        var copyHex = Ui.IconButton(Ui.GCopy, Loc.T("common.copy"), () => AppRef.CopyText(ColorText.Hex(_cur)), 32, 17, Ui.B("Lavender"));
         copyHex.Margin = new Thickness(4, 0, 0, 0);
 
         // short values; a click copies the CSS form
         var chips = new UniformGrid { Rows = 1, Margin = new Thickness(0, 6, 0, 0) };
         chips.Children.Add(Chip("RGB", out _rgb, () => AppRef.CopyText(ColorText.Rgb(_cur)), new Thickness(0, 0, 3, 0)));
         chips.Children.Add(Chip("HSL", out _hsl, () => AppRef.CopyText(ColorText.Hsl(_cur)), new Thickness(3, 0, 0, 0)));
-        _recent = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        _recent = new WrapPanel { Margin = new Thickness(-5, 5, 0, -5) };
         var rows = new StackPanel { Margin = swatchLeft ? new Thickness(12, 0, 0, 0) : new Thickness(0, 0, 12, 0), Children = { Ui.Cols("*,Auto", hexBox, copyHex), chips, _recent } };
         RefreshRecent();
         return Ui.Card(swatchLeft ? Ui.Cols("Auto,*", _swatch, rows) : Ui.Cols("*,Auto", rows, _swatch), 12, new Thickness(12));
@@ -86,12 +86,12 @@ public sealed class ColorView : ToolView
 
     static Border Chip(string label, out TextBlock value, Action copy, Thickness margin)
     {
-        value = Ui.Text("", 11);
+        value = Ui.Text("", 12);
         value.FontFamily = Ui.Mono;
-        var row = Ui.Row(6, Ui.Text(label, 9.5, Ui.B("TextFaint"), FontWeight.Bold), value);
+        var row = Ui.Row(6, Ui.Text(label, 12, Ui.B("TextFaint"), FontWeight.SemiBold), value);
         row.HorizontalAlignment = HorizontalAlignment.Center;
         var b = Ui.Clickable(row, copy, Loc.T("common.copy"), 8, Ui.B("Bg0"), Ui.B("CardHover"), Ui.B("CardPress"));
-        b.Height = 26; b.Margin = margin; b.BorderBrush = Ui.B("Line"); b.BorderThickness = new Thickness(1);
+        b.Height = 30; b.Margin = margin; b.BorderBrush = Ui.B("Line"); b.BorderThickness = new Thickness(1);
         return b;
     }
 
@@ -123,8 +123,8 @@ public sealed class ColorView : ToolView
             if (!ColorText.TryParse(h, out var c)) continue;
             var dot = Ui.Tip(new Border
             {
-                Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(c), Margin = new Thickness(0, 0, 5, 4),
-                BorderBrush = Ui.Hex("#33FFFFFF"), BorderThickness = new Thickness(1), Cursor = new Cursor(StandardCursorType.Hand),
+                Width = 28, Height = 28, Background = Brushes.Transparent, // easier to hit than the dot looks
+                Child = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(c), BorderBrush = Ui.Hex("#33FFFFFF"), BorderThickness = new Thickness(1) },
             }, h);
             Ui.OnClick(dot, _ => { SetColor(c, false); AppRef.CopyText(h); });
             _recent.Children.Add(dot);
@@ -148,7 +148,7 @@ public sealed class ColorView : ToolView
             Ui.Button(Loc.T("color.fromScreen"), () => _ = FromScreen(), Ui.GScreen, accent: true),
             Ui.Button(Loc.T("color.fromArea"), () => _ = FromArea(), Ui.GSelect),
             Ui.Button(Loc.T("color.fromImage"), FromFile, Ui.GPicture, tip: Loc.T("color.fromImage.tip")));
-        _paletteHint = Ui.Wrapped(Loc.T("color.palette.hint"), 11.5, Ui.B("TextFaint"));
+        _paletteHint = Ui.Wrapped(Loc.T("color.palette.hint"), 12, Ui.B("TextFaint"));
         _paletteHint.Margin = new Thickness(2, 10, 0, 2);
         _palette = new StackPanel { Margin = new Thickness(0, 10, 0, 0), IsVisible = false };
 
@@ -219,13 +219,12 @@ public sealed class ColorView : ToolView
         foreach (var s in _swatches)
         {
             var hex = ColorText.Hex(s.Color);
-            var txt = Ui.Text(hex.TrimStart('#'), 9, ColorText.On(s.Color), FontWeight.SemiBold);
-            txt.FontFamily = Ui.Mono; txt.Opacity = 0.85; txt.Margin = new Thickness(0, 0, 0, 3);
-            txt.HorizontalAlignment = HorizontalAlignment.Center; txt.VerticalAlignment = VerticalAlignment.Bottom;
+            var txt = Ui.Text(hex.TrimStart('#'), 11, ColorText.On(s.Color), FontWeight.SemiBold);
+            txt.FontFamily = Ui.Mono; txt.HorizontalAlignment = HorizontalAlignment.Center;
             var sw = Ui.Tip(new Border
             {
-                Height = 32, CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(s.Color), Child = txt, Margin = new Thickness(2.5, 0, 2.5, 5),
-                BorderBrush = Ui.Hex("#22FFFFFF"), BorderThickness = new Thickness(1), Cursor = new Cursor(StandardCursorType.Hand),
+                Height = 36, CornerRadius = new CornerRadius(7), Background = new SolidColorBrush(s.Color), Child = txt, Margin = new Thickness(2.5, 0, 2.5, 5),
+                BorderBrush = Ui.Hex("#22FFFFFF"), BorderThickness = new Thickness(1),
             }, Loc.F("color.swatch.tip", hex, s.Share * 100));
             sw.PointerEntered += (_, _) => sw.BorderBrush = Brushes.White;
             sw.PointerExited += (_, _) => sw.BorderBrush = Ui.Hex("#22FFFFFF");

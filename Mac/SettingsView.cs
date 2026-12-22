@@ -9,7 +9,7 @@ using Avalonia.Threading;
 
 namespace Toolbelt;
 
-/// <summary>Settings (the dock's gear). Every change is applied and saved at once.</summary>
+/// <summary>Settings (the last button of the dock). Every change is applied and saved at once.</summary>
 public sealed class SettingsView : ToolView
 {
     public override string Key => "settings";
@@ -32,7 +32,7 @@ public sealed class SettingsView : ToolView
     public override Control Body()
     {
         NextTab = 0;
-        var tabs = Ui.Segmented(new[] { Loc.T("settings.tab.general"), Loc.T("tool.clipboard"), Loc.T("tool.scan"), Loc.T("tool.shelf") }, _tab, i => { _tab = i; Build(); }, stretch: true);
+        var tabs = Ui.Segmented(new[] { Loc.T("settings.tab.general"), Loc.T("tool.clipboard"), Loc.T("tool.scan"), Loc.T("tool.shelf") }, _tab, i => { _tab = i; Build(); }, stretch: true, tabs: true);
         tabs.Margin = new Thickness(16, 10, 16, 4);
         _sp = new StackPanel { Margin = new Thickness(16, 4, 18, 10) };
         _scroll = Ui.Scroll(_sp);
@@ -58,7 +58,7 @@ public sealed class SettingsView : ToolView
     void GeneralTab()
     {
         Row(Loc.T("settings.hotkey"), Loc.T("settings.hotkey.desc"), HotkeyControl());
-        _hotkeyStatus = Ui.Wrapped("", 11, Ui.B("Danger"));
+        _hotkeyStatus = Ui.Wrapped("", 12, Ui.B("Danger"));
         _hotkeyStatus.Margin = new Thickness(0, -4, 0, 6);
         _sp.Children.Add(_hotkeyStatus);
         Status(AppRef.HotkeyOk ? "" : Loc.T("settings.hotkey.inUse"));
@@ -77,7 +77,7 @@ public sealed class SettingsView : ToolView
     void Permissions()
     {
         Section(Loc.T("mac.permissions"));
-        if (S.PermissionsLost) { var lost = Ui.Wrapped(Loc.T("mac.lost"), 11, Ui.B("TextDim")); lost.Margin = new Thickness(0, 0, 0, 4); _sp.Children.Add(lost); }
+        if (S.PermissionsLost) { var lost = Ui.Wrapped(Loc.T("mac.lost"), 12, Ui.B("TextDim")); lost.Margin = new Thickness(0, 0, 0, 4); _sp.Children.Add(lost); }
         var marks = new List<(Border Host, Func<bool> Ok, Action Ask)>();
         void Add(string name, string desc, Func<bool> ok, Action ask)
         {
@@ -96,7 +96,7 @@ public sealed class SettingsView : ToolView
                 bool ok = marks[i].Ok();
                 if (ok == last[i]) continue;
                 last[i] = ok;
-                marks[i].Host.Child = ok ? Ui.Row(6, Ui.Glyph(Ui.GCheck, 12, Ui.B("Ok")), Ui.Text(Loc.T("mac.allowed"), 12, Ui.B("TextDim"))) : Ui.Button(Loc.T("mac.allow"), marks[i].Ask, height: 26);
+                marks[i].Host.Child = ok ? Ui.Row(6, Ui.Glyph(Ui.GCheck, 14, Ui.B("Ok")), Ui.Text(Loc.T("mac.allowed"), 13, Ui.B("TextDim"))) : Ui.Button(Loc.T("mac.allow"), marks[i].Ask, height: 30);
             }
         }
         Paint();
@@ -119,14 +119,14 @@ public sealed class SettingsView : ToolView
             new[] { Loc.T("settings.clip.sensitive.off"), Loc.T("settings.clip.sensitive.expire"), Loc.T("settings.clip.sensitive.skip") }, (int)S.Sensitive, i => { S.Sensitive = (SensitiveMode)i; S.Save(); }, 150));
         Row(Loc.T("settings.clip.paste"), Loc.T(MacNative.CanPaste ? "settings.clip.paste.desc" : "mac.paste.desc"), Ui.Toggle(S.PasteDirectly, v => { S.PasteDirectly = v; S.Save(); if (v && !MacNative.CanPaste) AppRef.AskPaste(); }));
         Border add = null;
-        add = Ui.Button(Loc.T("settings.clip.exclude.add"), () => ShowAppPicker(add), Ui.GAdd, height: 26);
+        add = Ui.Button(Loc.T("settings.clip.exclude.add"), () => ShowAppPicker(add), Ui.GAdd, height: 30);
         Row(Loc.T("settings.clip.exclude"), Loc.T("settings.clip.exclude.desc"), add);
         _exChips = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
         _sp.Children.Add(_exChips);
         RefreshExcluded();
-        _diskText = Ui.Text("", 11, Ui.B("TextFaint"));
+        _diskText = Ui.Text("", 12, Ui.B("TextFaint"));
         UpdateDisk();
-        Row(Loc.T("settings.clip.clear"), null, Ui.Button(Loc.T("clip.clear.unpinned"), () => { AppRef.Store.Clear(false); UpdateDisk(); Panel.Toast(Loc.T("settings.cleared")); }, Ui.GDelete, height: 26), _diskText);
+        Row(Loc.T("settings.clip.clear"), null, Ui.Button(Loc.T("clip.clear.unpinned"), () => { AppRef.Store.Clear(false); UpdateDisk(); Panel.Toast(Loc.T("settings.cleared")); }, Ui.GDelete, height: 30), _diskText);
     }
 
     void ScanTab()
@@ -153,15 +153,15 @@ public sealed class SettingsView : ToolView
     void AboutBlock()
     {
         Section(Loc.T("settings.about"));
-        var status = Ui.Text(MacUpdate.CanUpdate || !MacNative.Mac ? "© 2026 Onur AVCI · Creaps" : Loc.T("mac.updates.move"), 11, Ui.B("TextFaint"));
-        var about = new StackPanel { Children = { Ui.Text($"{AppPaths.Name} {AppPaths.Version}", 12.5, Ui.B("Text"), FontWeight.SemiBold), status } };
-        var folder = Ui.Button(Loc.T("settings.dataFolder"), () => { try { Directory.CreateDirectory(AppPaths.Data); Files.Open(AppPaths.Data); } catch { } }, Ui.GFolder, height: 26);
-        var mail = Ui.Button(Loc.T("creaps.feedback"), SendFeedback, height: 26, tip: Loc.T("creaps.feedback.tip"), icon: Icons.Mail);
-        Row(null, null, MacUpdate.CanUpdate ? Ui.Button(Loc.T("settings.updates.check"), () => _ = MacUpdate.Check(S, true, m => status.Text = m), Ui.GRefresh, height: 26) : new Panel(), about);
+        var status = Ui.Text(MacUpdate.CanUpdate || !MacNative.Mac ? "© 2026 Onur AVCI · Creaps" : Loc.T("mac.updates.move"), 12, Ui.B("TextFaint"));
+        var about = new StackPanel { Children = { Ui.Text($"{AppPaths.Name} {AppPaths.Version}", 13, Ui.B("Text"), FontWeight.SemiBold), status } };
+        var folder = Ui.Button(Loc.T("settings.dataFolder"), () => { try { Directory.CreateDirectory(AppPaths.Data); Files.Open(AppPaths.Data); } catch { } }, Ui.GFolder, height: 30);
+        var mail = Ui.Button(Loc.T("creaps.feedback"), SendFeedback, height: 30, tip: Loc.T("creaps.feedback.tip"), icon: Icons.Mail);
+        Row(null, null, MacUpdate.CanUpdate ? Ui.Button(Loc.T("settings.updates.check"), () => _ = MacUpdate.Check(S, true, m => status.Text = m), Ui.GRefresh, height: 30) : new Panel(), about);
         if (MacUpdate.CanUpdate) Row(Loc.T("settings.updates.auto"), Loc.T("settings.updates.auto.desc"), Ui.Toggle(S.CheckForUpdatesAutomatically, v => { S.CheckForUpdatesAutomatically = v; S.Save(); }));
         var links = new WrapPanel { Children = { mail, folder } };
         // only when it is on this Mac: there is nothing to install it from here
-        if (Files.Hub != null) links.Children.Add(Ui.Button(Loc.T("creaps.hub.open"), Files.OpenHub, height: 26, tip: Loc.T("creaps.hub.tip"), icon: Icons.Hub));
+        if (Files.Hub != null) links.Children.Add(Ui.Button(Loc.T("creaps.hub.open"), Files.OpenHub, height: 30, tip: Loc.T("creaps.hub.tip"), icon: Icons.Hub));
         foreach (var l in links.Children) l.Margin = new Thickness(0, 0, 6, 6);
         links.Margin = new Thickness(0, 6, 0, 0);
         _sp.Children.Add(links);
@@ -192,11 +192,11 @@ public sealed class SettingsView : ToolView
                 S.ExcludedAppPaths.Remove(name);
                 S.Save();
                 RefreshExcluded();
-            }, 20, 9);
+            }, 28, 13);
             _exChips.Children.Add(new Border
             {
-                Child = Ui.Row(6, AppIcon(path, 16), Ui.Text(name, 11.5), x), Background = Ui.B("Bg0"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 2, 2), Margin = new Thickness(0, 0, 6, 6),
+                Child = Ui.Row(6, AppIcon(path, 18), Ui.Text(name), x), Background = Ui.B("Bg0"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 1, 1), Margin = new Thickness(0, 0, 6, 6),
             });
         }
     }
@@ -209,7 +209,7 @@ public sealed class SettingsView : ToolView
         var m = Ui.Menu();
         m.MaxHeight = 360;
         foreach (var a in MacNative.RunningApps().Where(a => !S.ExcludedApps.Contains(a.Name, StringComparer.OrdinalIgnoreCase)).DistinctBy(a => a.Name).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
-            m.Add(a.Name, () => AddExcluded(a.Name, a.Path), icon: AppIcon(a.Path, 16));
+            m.Add(a.Name, () => AddExcluded(a.Name, a.Path), icon: AppIcon(a.Path, 18));
         if (m.Items.Count > 0) m.Line();
         m.Add(Loc.T("settings.clip.exclude.browse"), async () =>
         {
@@ -231,7 +231,7 @@ public sealed class SettingsView : ToolView
 
     void Section(string title)
     {
-        var t = Ui.Text(Loc.Upper(title), 10.5, Ui.B("Lavender"), FontWeight.Bold);
+        var t = Ui.Text(Loc.Upper(title), 12, Ui.B("Lavender"), FontWeight.Bold);
         t.Margin = new Thickness(0, 16, 0, 4);
         _sp.Children.Add(t);
     }
@@ -241,15 +241,15 @@ public sealed class SettingsView : ToolView
         Control left = below;
         if (title != null)
         {
-            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 12, 4), Children = { Ui.Wrapped(title, 12.5, Ui.B("Text")) } };
-            if (desc != null) { var d = Ui.Wrapped(desc, 11, Ui.B("TextFaint")); d.Margin = new Thickness(0, 1, 0, 0); sp.Children.Add(d); }
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 12, 4), Children = { Ui.Wrapped(title, 13, Ui.B("Text")) } };
+            if (desc != null) { var d = Ui.Wrapped(desc, 12, Ui.B("TextFaint")); d.Margin = new Thickness(0, 1, 0, 0); sp.Children.Add(d); }
             if (below != null) sp.Children.Add(below);
             left = sp;
         }
         left.VerticalAlignment = control.VerticalAlignment = VerticalAlignment.Center;
         control.HorizontalAlignment = HorizontalAlignment.Right;
         var g = Ui.Cols("*,Auto", left, control);
-        g.MinHeight = 38; g.Margin = new Thickness(0, 0, 0, 1);
+        g.MinHeight = 42; g.Margin = new Thickness(0, 0, 0, 1);
         _sp.Children.Add(g);
     }
 
@@ -259,12 +259,12 @@ public sealed class SettingsView : ToolView
 
     Control HotkeyControl()
     {
-        _hotkeyText = Ui.Text(HotkeyName, 12.5, Ui.B("Text"), FontWeight.SemiBold);
+        _hotkeyText = Ui.Text(HotkeyName, 13, Ui.B("Text"), FontWeight.SemiBold);
         _hotkeyText.HorizontalAlignment = HorizontalAlignment.Center;
         _hotkeyBox = Ui.Tip(new Border
         {
-            Child = _hotkeyText, MinWidth = 104, Height = 28, CornerRadius = new CornerRadius(8), Background = Ui.B("Bg0"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1),
-            Padding = new Thickness(10, 0), Cursor = new Cursor(StandardCursorType.Hand),
+            Child = _hotkeyText, MinWidth = 110, Height = 32, CornerRadius = new CornerRadius(8), Background = Ui.B("Bg0"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 0),
         }, Loc.T("settings.hotkey.tip"));
         Ui.OnClick(_hotkeyBox, _ => StartRecording());
         return _hotkeyBox;

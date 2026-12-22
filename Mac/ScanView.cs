@@ -26,7 +26,7 @@ public sealed class ScanView : ToolView
     int _run;
 
     /// <summary>Read / Create sits next to the title, so the body keeps all its room.</summary>
-    public override Control HeaderExtras() => Ui.Segmented(new[] { Loc.T("scan.back"), Loc.T("scan.create") }, 0, ShowMode);
+    public override Control HeaderExtras() => Ui.Segmented(new[] { Loc.T("scan.back"), Loc.T("scan.create") }, 0, ShowMode, tabs: true);
 
     public override Control Body() => _modeHost = new Panel { Children = { (_readUi = BuildRead()) } };
 
@@ -41,14 +41,14 @@ public sealed class ScanView : ToolView
     Control BuildRead()
     {
         // [ Select area ]  screen · clipboard · file
-        var area = Ui.Button(Loc.T("scan.area"), () => _ = ScanArea(), accent: true, tip: Loc.T("scan.area.tip"), height: 30, icon: Icons.Area);
+        var area = Ui.Button(Loc.T("scan.area"), () => _ = ScanArea(), accent: true, tip: Loc.T("scan.area.tip"), height: 36, icon: Icons.Area);
         var bar = Ui.Cols("*,Auto,Auto,Auto", area,
             SmallAction(Icons.Scan, Loc.T("scan.screen.tip"), () => _ = ScanScreen()),
             SmallAction(Icons.Clipboard, Loc.T("scan.clipboard.tip"), () => _ = ScanClipboard()),
             SmallAction(Icons.Shelf, Loc.T("scan.file.tip"), PickFile));
         bar.Margin = new Thickness(16, 12, 14, 4);
 
-        _status = Ui.Wrapped("", 11.5, Ui.B("TextFaint"));
+        _status = Ui.Wrapped("", 12, Ui.B("TextFaint"));
         _status.Margin = new Thickness(18, 4, 18, 6);
         _results = new StackPanel { Margin = new Thickness(16, 0, 14, 12) };
         SetEmpty();
@@ -57,8 +57,8 @@ public sealed class ScanView : ToolView
 
     static Border SmallAction(string icon, string tip, Action a)
     {
-        var b = Ui.Clickable(Ui.Icon(icon, 15, Ui.B("Lavender")), a, tip, 8, Ui.B("Card"), Ui.B("CardHover"), Ui.B("CardPress"));
-        b.Width = 30; b.Height = 30; b.Margin = new Thickness(4, 0, 0, 0);
+        var b = Ui.Clickable(Ui.Icon(icon, 18, Ui.B("Lavender")), a, tip, 8, Ui.B("Card"), Ui.B("CardHover"), Ui.B("CardPress"));
+        b.Width = 36; b.Height = 36; b.Margin = new Thickness(6, 0, 0, 0);
         b.BorderBrush = Ui.B("Line"); b.BorderThickness = new Thickness(1);
         return b;
     }
@@ -66,8 +66,8 @@ public sealed class ScanView : ToolView
     void SetEmpty(string text = null)
     {
         _results.Children.Clear();
-        var t = Ui.Wrapped(text ?? Loc.T("scan.empty"), 12, Ui.B("TextFaint"), center: true);
-        t.MaxWidth = 270; t.Margin = new Thickness(0, 10, 0, 0);
+        var t = Ui.Wrapped(text ?? Loc.T("scan.empty"), 13, Ui.B("TextFaint"), center: true);
+        t.MaxWidth = 310; t.Margin = new Thickness(0, 10, 0, 0);
         _results.Children.Add(new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 14), Children = { Ui.Icon(Icons.Qr, 34, Ui.B("Line2"), 1.4), t } });
     }
 
@@ -154,8 +154,8 @@ public sealed class ScanView : ToolView
     Control ResultCard(QrService.Result r)
     {
         var sp = new StackPanel();
-        var tag = new Border { Background = Ui.B("AccentSoft"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 3), Child = Ui.Text(Loc.T("scan.kind." + r.Type.ToString().ToLowerInvariant()), 11.5, Ui.B("Lavender"), FontWeight.SemiBold) };
-        var head = Ui.Row(8, tag, Ui.Text(r.Format, 11, Ui.B("TextFaint")));
+        var tag = new Border { Background = Ui.B("AccentSoft"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 3), Child = Ui.Text(Loc.T("scan.kind." + r.Type.ToString().ToLowerInvariant()), 12, Ui.B("Lavender"), FontWeight.SemiBold) };
+        var head = Ui.Row(8, tag, Ui.Text(r.Format, 12, Ui.B("TextFaint")));
         head.Margin = new Thickness(0, 0, 0, 8);
         sp.Children.Add(head);
         var buttons = Ui.Row(8);
@@ -196,7 +196,7 @@ public sealed class ScanView : ToolView
 
     static Control Field(string label, string value)
     {
-        var g = Ui.Cols("70,*", Ui.Text(label, 11.5, Ui.B("TextDim")), Ui.ReadOnly(value));
+        var g = Ui.Cols("90,*", Ui.Text(label, 12, Ui.B("TextDim")), Ui.ReadOnly(value));
         g.Margin = new Thickness(0, 2);
         return g;
     }
@@ -231,7 +231,7 @@ public sealed class ScanView : ToolView
         copy.Margin = new Thickness(0, 8, 0, 0);
         _results.Children.Add(Ui.Card(new StackPanel { Children = { head, box, copy } }, 10, new Thickness(12, 10)));
         if (!noTurkish) return;
-        var note = Ui.Wrapped(Loc.T("scan.ocr.tr.missing"), 11.5, Ui.B("TextFaint"));
+        var note = Ui.Wrapped(Loc.T("scan.ocr.tr.missing"), 12, Ui.B("TextFaint"));
         note.Margin = new Thickness(2, 8, 2, 0);
         _results.Children.Add(note);
     }
@@ -255,8 +255,8 @@ public sealed class ScanView : ToolView
         var (tbox, tb) = Ui.Input(latest, Loc.T("scan.create.placeholder"), 86);
         tb.AcceptsReturn = true; tb.TextWrapping = TextWrapping.Wrap; tb.VerticalContentAlignment = VerticalAlignment.Top; tb.Margin = new Thickness(10, 7); tb.MaxHeight = 150;
         _qrText = tb;
-        static TextBlock Label(string s, double top = 0) { var l = Ui.Text(s, 11.5, Ui.B("TextDim")); l.Margin = new Thickness(0, top, 0, 6); return l; }
-        var hint = Ui.Wrapped(Loc.T("scan.create.hint"), 11, Ui.B("TextFaint"));
+        static TextBlock Label(string s, double top = 0) { var l = Ui.Text(s, 12, Ui.B("TextDim")); l.Margin = new Thickness(0, top, 0, 6); return l; }
+        var hint = Ui.Wrapped(Loc.T("scan.create.hint"), 12, Ui.B("TextFaint"));
         hint.Margin = new Thickness(0, 8, 0, 0);
         var textForm = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { Label(Loc.T("scan.create.label")), tbox, hint } };
         // Wi-Fi
@@ -270,14 +270,14 @@ public sealed class ScanView : ToolView
             Children = { Ui.Segmented(new[] { Loc.T("scan.create.text"), Loc.T("scan.create.wifi") }, 0, i => { _createKind = i; textForm.IsVisible = i == 0; wifiForm.IsVisible = i == 1; Regenerate(); }), textForm, wifiForm },
         };
 
-        _qr = new Image { Width = 124, Height = 124, Stretch = Stretch.Uniform };
+        _qr = new Image { Width = 144, Height = 144, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapInterpolationMode(_qr, BitmapInterpolationMode.None);
         var frame = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = _qr, HorizontalAlignment = HorizontalAlignment.Center };
         var copy = Ui.Button(Loc.T("scan.create.copy"), CopyQr, Ui.GCopy, accent: true);
         copy.Margin = new Thickness(0, 10, 0, 0);
         var save = Ui.Button(Loc.T("scan.create.save"), SaveQr, Ui.GSave);
         save.Margin = new Thickness(0, 6, 0, 0);
-        var root = Ui.Cols("*,Auto", left, new StackPanel { Width = 136, Children = { frame, copy, save } });
+        var root = Ui.Cols("*,Auto", left, new StackPanel { Width = 156, Children = { frame, copy, save } });
         root.Margin = new Thickness(16, 12);
         Regenerate();
         return root;

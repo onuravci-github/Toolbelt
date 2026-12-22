@@ -26,6 +26,8 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <!-- the interface font (SIL OFL): without one Avalonia takes Helvetica on a Mac -->
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <!-- QR / barcode decoding (Apache-2.0) -->
     <PackageReference Include="ZXing.Net" Version="0.16.10" />
   </ItemGroup>

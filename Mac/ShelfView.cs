@@ -38,8 +38,8 @@ public sealed class ShelfView : ToolView
         // grab this to drag everything at once
         _dragAll = Ui.Tip(new Border
         {
-            Child = Ui.Row(6, Ui.Icon(Icons.Shelf, 13, Brushes.White, 2), Ui.Text(Loc.T("shelf.dragAll"), 11.5, Brushes.White, FontWeight.SemiBold)),
-            Background = Ui.B("AccentGrad"), CornerRadius = new CornerRadius(13), Height = 26, Padding = new Thickness(10, 0, 12, 0), Cursor = new Cursor(StandardCursorType.SizeAll),
+            Child = Ui.Row(6, Ui.Icon(Icons.Shelf, 15, Brushes.White, 2), Ui.Text(Loc.T("shelf.dragAll"), 13, Brushes.White, FontWeight.SemiBold)),
+            Background = Ui.B("AccentGrad"), CornerRadius = new CornerRadius(16), Height = 32, Padding = new Thickness(12, 0, 14, 0), Cursor = new Cursor(StandardCursorType.SizeAll),
         }, Loc.T("shelf.dragAll.tip"));
         HookDrag(_dragAll, () => Paths(all: true));
         return _dragAll;
@@ -55,12 +55,12 @@ public sealed class ShelfView : ToolView
 
     public override Control Footer()
     {
-        var reveal = Ui.IconButton(Ui.GFolder, Loc.T("shelf.reveal"), () => { if (Paths(all: false).FirstOrDefault() is { } p) Files.Reveal(p); }, 26, 14);
-        var copy = Ui.IconButton(Ui.GCopy, Loc.T("shelf.copy"), CopyFiles, 26, 14);
-        var remove = Ui.IconButton(Ui.GClose, Loc.T("shelf.remove"), () => AppRef.RemoveFromShelf(_selected.Count > 0 ? _selected.ToList() : AppRef.Shelf.ToList()), 26, 11);
-        var clear = Ui.IconButton(Ui.GDelete, Loc.T("shelf.clear"), () => { _selected.Clear(); AppRef.Shelf.Clear(); AppRef.SaveShelf(); }, 26, 14);
+        var reveal = Ui.IconButton(Ui.GFolder, Loc.T("shelf.reveal"), () => { if (Paths(all: false).FirstOrDefault() is { } p) Files.Reveal(p); }, 30, 17);
+        var copy = Ui.IconButton(Ui.GCopy, Loc.T("shelf.copy"), CopyFiles, 30, 17);
+        var remove = Ui.IconButton(Ui.GClose, Loc.T("shelf.remove"), () => AppRef.RemoveFromShelf(_selected.Count > 0 ? _selected.ToList() : AppRef.Shelf.ToList()), 30, 15);
+        var clear = Ui.IconButton(Ui.GDelete, Loc.T("shelf.clear"), () => { _selected.Clear(); AppRef.Shelf.Clear(); AppRef.SaveShelf(); }, 30, 17);
         _actions = new[] { reveal, copy, remove, clear };
-        _summary = Ui.Text("", 11.5, Ui.B("TextFaint"));
+        _summary = Ui.Text("", 12, Ui.B("TextFaint"));
         UpdateSummary();
         return Ui.Cols("*,Auto", _summary, Ui.Row(0, _actions));
     }
@@ -82,9 +82,9 @@ public sealed class ShelfView : ToolView
         int n = AppRef.Shelf.Count;
         _dragAll.IsVisible = n > 0;
         if (n == 0) { _host.Children.Add(EmptyZone()); UpdateSummary(); return; }
-        // few files: roomy tiles; more files: more, smaller tiles so the shelf stays short
-        _k = n <= 8 ? 1.0 : n <= 15 ? 0.8 : 0.65;
-        var grid = new UniformGrid { Columns = n <= 8 ? 4 : n <= 15 ? 5 : 6, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(13, 10, 13, 12) };
+        // few files: roomy tiles; more files: lower tiles so the shelf stays short. The names keep their size
+        _k = n <= 8 ? 1.0 : n <= 15 ? 0.8 : 0.7;
+        var grid = new UniformGrid { Columns = n <= 8 ? 4 : 5, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(13, 10, 13, 12) };
         foreach (var p in AppRef.Shelf) grid.Children.Add(Tile(p));
         // the grid sits on a transparent surface: dragging on empty space draws a selection box
         _band = new Rectangle { Stroke = Ui.B("Accent"), StrokeThickness = 1, Fill = Ui.Hex("#338B6CFF"), RadiusX = 3, RadiusY = 3, IsVisible = false, IsHitTestVisible = false };
@@ -98,10 +98,10 @@ public sealed class ShelfView : ToolView
 
     static Control EmptyZone()
     {
-        var title = Ui.Wrapped(Loc.T("shelf.empty.title"), 13, Ui.B("Text"), center: true);
+        var title = Ui.Wrapped(Loc.T("shelf.empty.title"), 14, Ui.B("Text"), center: true);
         title.FontWeight = FontWeight.SemiBold; title.Margin = new Thickness(0, 12, 0, 4);
-        var body = Ui.Wrapped(Loc.T("shelf.empty.body"), 11.5, Ui.B("TextFaint"), center: true);
-        body.MaxWidth = 290;
+        var body = Ui.Wrapped(Loc.T("shelf.empty.body"), 13, Ui.B("TextFaint"), center: true);
+        body.MaxWidth = 340;
         var icon = Ui.Icon(Icons.Shelf, 38, Ui.B("Line2"), 1.3);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 16), Children = { icon, title, body } };
@@ -119,19 +119,19 @@ public sealed class ShelfView : ToolView
         else
         {
             picture.Child = IconOf(path, exists);
-            if (exists) _ = LoadPreview(path, picture);
+            if (exists) _ = LoadPreview(new(this), path, new(picture));
         }
-        var label = Ui.Wrapped(name, _k < 1 ? 9.5 : 10.5, exists ? Ui.B("Text") : Ui.B("TextFaint"), center: true);
-        label.TextTrimming = TextTrimming.CharacterEllipsis; label.MaxLines = _k < 0.7 ? 1 : 2; label.Margin = new Thickness(4, 0, 4, 6 * _k);
+        var label = Ui.Wrapped(name, 12, exists ? Ui.B("Text") : Ui.B("TextFaint"), center: true);
+        label.TextTrimming = TextTrimming.CharacterEllipsis; label.MaxLines = 2; if (_k < 0.8) label.TextWrapping = TextWrapping.NoWrap; label.Margin = new Thickness(4, 0, 4, 6 * _k);
         var check = new Border
         {
-            Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = Ui.B("Accent"), Child = Ui.Glyph(Ui.GCheck, 10, Brushes.White),
+            Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Ui.B("Accent"), Child = Ui.Glyph(Ui.GCheck, 11, Brushes.White),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 5, 0), IsVisible = false,
         };
         var tile = Ui.Tip(new Border
         {
             Child = new Panel { Children = { new StackPanel { Children = { picture, label } }, check } }, Background = Ui.B("Card"), CornerRadius = new CornerRadius(9), Margin = new Thickness(3),
-            BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1.5), Cursor = new Cursor(StandardCursorType.Hand), Opacity = exists ? 1 : 0.5,
+            BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1.5), Opacity = exists ? 1 : 0.5,
         }, exists ? path : Loc.F("shelf.missing", path));
         _tiles[path] = (tile, check);
         tile.PointerEntered += (_, _) => Paint(path);
@@ -169,15 +169,14 @@ public sealed class ShelfView : ToolView
         return new Panel { Width = frame.Width, Height = frame.Height, Children = { frame, play } };
     }
 
-    /// <summary>Asks Quick Look for the preview (the same one Finder shows) and swaps it in for the icon.</summary>
-    async Task LoadPreview(string path, Border picture)
+    /// <summary>Swaps the preview in for the icon. It can take long: until then a closed shelf must not be kept in memory for it.</summary>
+    static async Task LoadPreview(WeakReference<ShelfView> shelf, string path, WeakReference<Border> picture)
     {
         try
         {
-            var p = await MacThumbs.Preview(path, 100);
-            if (p == null && Pix.IsImage(path)) p = await Task.Run(() => Pix.Load(path, 200));
-            if (p == null || Panel.IsClosed) return;
-            picture.Child = Photo(_previews[path] = p.ToBitmap(), path);
+            if (await MacThumbs.Preview(path, 100) is not { } p || !shelf.TryGetTarget(out var s) || s.Panel.IsClosed) return;
+            var b = s._previews[path] = p.ToBitmap();
+            if (picture.TryGetTarget(out var at)) at.Child = s.Photo(b, path);
         }
         catch (Exception e) { App.LogError(e); }
     }

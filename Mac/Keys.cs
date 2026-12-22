@@ -48,6 +48,14 @@ public static unsafe class Keys
         return s + (string.IsNullOrEmpty(letter) ? KeyName((ushort)code) : letter.ToUpper(Loc.Culture));
     }
 
+    /// <summary>The same for a menu, where macOS writes the shortcut in its own column; null for a key menus can't show.</summary>
+    public static KeyGesture Gesture(uint mods, uint code, string letter)
+    {
+        var name = string.IsNullOrEmpty(letter) ? code == 49 ? "Space" : IsFunctionKey((ushort)code) ? KeyName((ushort)code) : null : char.IsAsciiDigit(letter[0]) ? "D" + letter : letter.ToUpperInvariant();
+        if (name == null || !name.All(char.IsAsciiLetterOrDigit) || !Enum.TryParse<Key>(name, out var k)) return null;
+        return new KeyGesture(k, ((mods & Option) != 0 ? KeyModifiers.Alt : 0) | ((mods & Control) != 0 ? KeyModifiers.Control : 0) | ((mods & Shift) != 0 ? KeyModifiers.Shift : 0) | ((mods & Command) != 0 ? KeyModifiers.Meta : 0));
+    }
+
     static string KeyName(ushort code)
     {
         if (Special.TryGetValue(code, out var n)) return n;

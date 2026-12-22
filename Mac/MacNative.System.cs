@@ -12,6 +12,9 @@ public static partial class MacNative
         [DllImport("libc")] public static extern void _exit(int code);
         [DllImport("libc")] public static extern int access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
         [DllImport("libc")] public static extern IntPtr* _NSGetEnviron();
+        // Intel Macs export the version with 64-bit file numbers under a suffixed name
+        [DllImport("libc", EntryPoint = "stat")] public static extern int StatArm([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte* buf);
+        [DllImport("libc", EntryPoint = "stat$INODE64")] public static extern int StatX64([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte* buf);
         // posix_spawnattr_t is one pointer on macOS (spawn.h); these return the error number instead of setting errno
         [DllImport("libc")] public static extern int posix_spawnattr_init(IntPtr* attr);
         [DllImport("libc")] public static extern int posix_spawnattr_setflags(IntPtr* attr, short flags);
@@ -23,6 +26,29 @@ public static partial class MacNative
 
     /// <summary>Ends the process now, without waiting for system calls that never came back.</summary>
     public static void ExitNow(int code) { if (Mac) Sys._exit(code); else System.Diagnostics.Process.GetCurrentProcess().Kill(); }
+
+    /// <summary>
+    /// The last step of quitting, when everything is saved. The usual way out runs the clean-up of every loaded framework, and that
+    /// can wait without end for a call that is still stuck in one of them; then the windows would be gone but not the app.
+    /// </summary>
+    public static void EndIfStuck() { if (Mac && Worker.AnyRunning) Sys._exit(0); }
+
+    /// <summary>A text of an app's Info.plist (both kinds of file), or null.</summary>
+    public static string InfoText(string app, string key)
+    {
+        if (!Mac) return null;
+        using var pool = ObjC.Pool.Open();
+        var value = ObjC.Call(ObjC.Call("NSBundle", "bundleWithPath:", ObjC.Str(app)), "objectForInfoDictionaryKey:", ObjC.Str(key));
+        return value != IntPtr.Zero && ObjC.Bool(value, ObjC.Sel("isKindOfClass:"), ObjC.Class("NSString")) ? ObjC.Text(value) : null;
+    }
+
+    /// <summary>iCloud and the like: the file is listed, but its content is not on this disk.</summary>
+    public static unsafe bool IsCloudOnly(string path)
+    {
+        if (!Mac) return false;
+        var b = stackalloc byte[256]; // struct stat has 144 bytes, st_flags stands at 116
+        return (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? Sys.StatArm(path, b) : Sys.StatX64(path, b)) == 0 && (*(uint*)(b + 116) & 0x40000000 /* SF_DATALESS */) != 0;
+    }
 
     public static uint UserId => Mac ? Sys.getuid() : 0;
     public static bool CanWrite(string path) => Mac && Sys.access(path, 2 /* W_OK */) == 0;

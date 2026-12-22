@@ -56,7 +56,7 @@ public static class ScreenPick
 
             _dim = new Avalonia.Controls.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(color ? (byte)30 : (byte)110, 8, 8, 20)), IsHitTestVisible = false };
             _sel = new Rectangle { Stroke = Ui.B("Lavender"), StrokeThickness = 1.5, IsVisible = false, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-            _sizeText = Ui.Text("", 11.5, Brushes.White, FontWeight.SemiBold);
+            _sizeText = Ui.Text("", 12, Brushes.White, FontWeight.SemiBold);
             _sizeTag = new Border { Child = _sizeText, Background = Ui.B("Accent"), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 2, 7, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsVisible = false, IsHitTestVisible = false };
             var hintBox = new Border
             {

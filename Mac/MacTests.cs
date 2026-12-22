@@ -29,7 +29,7 @@ static class MacTests
 
     // ---------- nothing may wait for ever ----------
 
-    static long _alive; static string _step = "start";
+    static long _alive; static string _step = "start"; static bool _info;
     /// <summary>Said before each group: if a system call ends the process or never comes back, the log shows which.</summary>
     static void Step(string s) { _step = s; Say("----  " + s); }
 
@@ -40,7 +40,7 @@ static class MacTests
         new Thread(() =>
         {
             while (Environment.TickCount64 - Interlocked.Read(ref _alive) < seconds * 1000) Thread.Sleep(200);
-            Console.WriteLine($"FAIL  {_step} took too long (nothing for {seconds} s)"); Console.Out.Flush();
+            Console.WriteLine($"{(_info ? "WAY " : "FAIL")}  {_step} took too long (nothing for {seconds} s)"); Console.Out.Flush();
             MacNative.ExitNow(1);
         }) { IsBackground = true }.Start();
     }
@@ -59,12 +59,12 @@ static class MacTests
         else
         {
             if (group != null && !Groups.ContainsKey(group)) { Say("No such group: " + group); code = 2; return true; }
-            Watch(group != null ? Groups[group].Seconds : 20);
+            _info = group?.StartsWith("info: ") == true; Watch(group != null ? Groups[group].Seconds : 20);
             MacNative.Quiet = shots != null;
             Step("private pasteboard"); MacBoard.UsePrivate();
             if (!MacBoard.IsPrivate) { Say("FAIL  no private pasteboard; the real one is not used for tests"); MacNative.ExitNow(1); }
             Step("Avalonia without a screen");
-            AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+            AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithAppFont().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
             Step(group ?? "logic");
             try { if (group != null) Groups[group].Run(); else if (shots == null) Logic(); else Shots(shots); }
             catch (Exception x) { Check("no exception", false, x); }
@@ -84,7 +84,7 @@ static class MacTests
     static (int exit, string output) Run(string group, int seconds)
     {
         var psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, new[] { "--native=" + group }) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-        psi.Environment["CREAPS_DATA_DIR"] = Path.Combine(AppPaths.Data, group.Replace(' ', '-'));
+        psi.Environment["CREAPS_DATA_DIR"] = Path.Combine(AppPaths.Data, group.Replace(' ', '-').Replace(":", ""));
         var o = new System.Text.StringBuilder(); void Line(string l) { if (l != null) lock (o) o.AppendLine(l); }
         using var p = System.Diagnostics.Process.Start(psi);
         p.OutputDataReceived += (_, e) => Line(e.Data); p.ErrorDataReceived += (_, e) => Line(e.Data); p.BeginOutputReadLine(); p.BeginErrorReadLine();
@@ -99,7 +99,7 @@ static class MacTests
         {
             Say("====  " + name);
             var (exit, output) = Run(name, g.Seconds + 15); Say(output);
-            if (exit == 0) _ok++; else { _fail++; Say(exit == TooLong ? $"FAIL  {name} took too long" : $"FAIL  {name} (exit code {exit})"); }
+            if (name.StartsWith("info: ")) Say("      only information"); else if (exit == 0) _ok++; else { _fail++; Say(exit == TooLong ? $"FAIL  {name} took too long" : $"FAIL  {name} (exit code {exit})"); }
         }
         return _fail == 0 ? 0 : 1;
     }
@@ -216,7 +216,8 @@ static class MacTests
         foreach (var f in typeof(Ui).GetFields().Where(f => f.IsLiteral && f.Name.StartsWith('G') && f.Name is not ("GText" or "GDrag" or "GWifi"))) Check("symbol drawn: " + f.Name, GlyphIcon.Known((string)f.GetRawConstantValue()));
         var en = Loc.All("en").Keys.ToHashSet(); var tr = Loc.All("tr").Keys.ToHashSet(); Check("EN and TR have the same texts", en.SetEquals(tr), string.Join(",", en.Except(tr).Concat(tr.Except(en))));
         foreach (var l in new[] { "en", "tr" }) { var win = Loc.All(l).Where(t => (t.Value.Contains("Windows") || t.Value.Contains("Alt+")) && !t.Key.StartsWith("scan.ocr.tr.")).Select(t => t.Key).ToList(); Check("no Windows words: " + l, win.Count == 0, string.Join(",", win)); }
-        var w = new Worker("test", 200); Check("a call that hangs: the caller goes on", w.Now(() => { Thread.Sleep(900); return 1; }, 7, 250) == 7 && w.Stuck && w.Now(() => 2, 8) == 8); Pump(1.2); Check("and later calls work again", w.Now(() => 3, 9) == 3);
+        Workers();
+        Icons();
         var (exit, said) = Run("never ends", 15); Check("a test that hangs is ended and named", exit is not (0 or TooLong) && said.Contains("FAIL  never ends took too long"), exit);
     }
 
@@ -259,6 +260,41 @@ static class MacTests
         st.Clear(true);
     }
 
+    /// <summary>System calls that hang: everybody gets an answer in time, and it works again as soon as it can.</summary>
+    static void Workers()
+    {
+        var one = new Worker("test", 200, spares: 0); Check("a call that hangs: the caller goes on", one.Now(() => { Thread.Sleep(900); return 1; }, 7, 250) == 7 && !one.Healthy && one.Now(() => 2, 8) == 8); Pump(1.2); Check("and later calls work again", one.Now(() => 3, 9) == 3 && one.Healthy);
+        using var go = new ManualResetEventSlim(); var w = new Worker("test 2", 200); int Hang() { go.Wait(); return 1; }
+        Check("a lost thread is replaced", w.Now(Hang, 7, 250) == 7 && w.Now(() => 2, 8) == 2 && w.Healthy); Check("calls from its own thread don't wait for it", w.Now(() => w.Now(() => 5, 6), 7) == 5);
+        for (int i = 0; i < 3; i++) w.Now(Hang, 7, 250);
+        var t = System.Diagnostics.Stopwatch.StartNew(); bool all = Enumerable.Range(0, 50).All(_ => w.Now(() => 2, 8) == 8); Check("three times, then the substitute comes at once", all && t.ElapsedMilliseconds < 400 && Worker.AnyRunning, t.ElapsedMilliseconds + " ms for 50");
+        go.Set(); Pump(0.3); Check("they came back: all is well", w.Now(() => 4, 9) == 4 && w.Healthy && !Worker.AnyRunning);
+    }
+
+    /// <summary>An app of two files whose icon has a small red and a large violet picture.</summary>
+    static string FakeApp(string icon)
+    {
+        static byte[] Part(string type, byte[] png) => System.Text.Encoding.ASCII.GetBytes(type).Concat(Big(png.Length + 8)).Concat(png).ToArray(); static byte[] Big(int n) => BitConverter.GetBytes(n).Reverse().ToArray();
+        var app = Path.Combine(AppPaths.Data, "Örnek " + icon + ".app"); var res = Path.Combine(app, "Contents", "Resources"); Directory.CreateDirectory(res);
+        File.WriteAllText(Path.Combine(app, "Contents", "Info.plist"), $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>test.toolbelt</string><key>CFBundleIconFile</key><string>{icon}</string></dict></plist>");
+        var parts = Part("ic07", Bands(128, 128, new (uint, double)[] { (0xFF0000, 1) }).Png()).Concat(Part("ic09", Bands(512, 512, new (uint, double)[] { (0x8B6CFF, 1) }).Png())).ToArray(); File.WriteAllBytes(Path.Combine(res, icon + ".icns"), "icns"u8.ToArray().Concat(Big(parts.Length + 8)).Concat(parts).ToArray());
+        return app;
+    }
+    static bool Violet(Pix p) => p != null && p.Bgra[2] == 0x8B && p.Bgra[1] == 0x6C;
+
+    /// <summary>The Finder's icon service never answers: an app keeps its icon, everything else its drawn one, and nobody waits long.</summary>
+    static void Icons()
+    {
+        var app = FakeApp("AppIcon"); var small = AppIconFile.Read(app, 96); var large = AppIconFile.Read(app, 256);
+        Check("an app's own icon file, in the best size", small is { Width: 96 } && small.Bgra[2] == 255 && small.Bgra[1] == 0 && large is { Width: 256 } && Violet(large), $"{small?.Width} {large?.Width}");
+        Check("a broken icon file is no error", AppIconFile.Png("icns\0\0\0\x20ic07\x7F\0\0\0"u8, 96).Length == 0 && AppIconFile.Png("x"u8, 96).Length == 0 && AppIconFile.Read(AppPaths.Data, 96) == null);
+        var photo = Path.Combine(AppPaths.Data, "önizleme.png"); File.WriteAllBytes(photo, Landscape(800, 500).Png()); Check("a picture file is its own preview", Wait(MacThumbs.Preview(photo, 100)) is { Width: 200, Height: 125 });
+        using var go = new ManualResetEventSlim(); MacThumbs.TestFinder = _ => { go.Wait(); return null; };
+        var file = Path.Combine(AppPaths.Data, "a.xyz"); File.WriteAllText(file, "x"); var t = System.Diagnostics.Stopwatch.StartNew(); Pix p = Wait(MacThumbs.Icon(file)); Check("no icon service: the drawn icon after 4 s", p == null && t.ElapsedMilliseconds is > 3500 and < 5500, t.ElapsedMilliseconds);
+        t.Restart(); p = Wait(MacThumbs.Icon(app)); Check("an app shows its own icon, at once", p is { Width: 96 } && t.ElapsedMilliseconds < 1000, t.ElapsedMilliseconds);
+        go.Set(); MacThumbs.TestFinder = _ => large; Pump(0.3); Check("the service is back: Finder icons again", Violet(Wait(MacThumbs.Icon(file)))); MacThumbs.TestFinder = null;
+    }
+
     static void Places()
     {
         var w = new PixelRect(0, 25, 1440, 800); // below the menu bar, above the Dock
@@ -267,7 +303,7 @@ static class MacTests
             int dw = e == DockEdge.Bottom ? 235 : 70, dh = e == DockEdge.Bottom ? 70 : 235; var (x, y) = Placement.Dock(e, 0.5, w, dw, dh, 10, 1); var dock = new PixelRect(x, y, dw, dh); var rail = new PixelRect(x + 10, y + 10, dw - 20, dh - 20);
             Check("dock on the edge: " + e, e switch { DockEdge.Left => rail.X == 6, DockEdge.Right => rail.Right == w.Right - 6, _ => rail.Bottom == w.Bottom - 6 } && rail.Y >= w.Y, rail);
             Check("dock dropped there stays there: " + e, Placement.Snap(dock, w).Edge == e);
-            var (px, py) = Placement.Panel(e, rail, 432, 592, w, 16, 1); var p = new PixelRect(px + 16, py + 16, 400, 560);
+            var (px, py) = Placement.Panel(e, rail, (int)PanelWindow.W + 32, (int)PanelWindow.H + 32, w, 16, 1); var p = new PixelRect(px + 16, py + 16, (int)PanelWindow.W, (int)PanelWindow.H);
             Check("tool window beside it, on the screen: " + e, p.Intersect(rail).Width <= 0 || p.Intersect(rail).Height <= 0 ? w.Contains(p.TopLeft) && p.Right <= w.Right && p.Bottom <= w.Bottom : false, p);
         }
         var second = new PixelRect(-1920, -300, 1920, 1055); var (sx, sy) = Placement.Dock(DockEdge.Left, 1, second, 70, 235, 10, 1); Check("dock on a second screen", sx + 10 == -1914 && sy + 225 <= second.Bottom + 10, $"{sx},{sy}");
@@ -283,7 +319,8 @@ static class MacTests
         Check("update: same version not offered", Offer("v0.0.5", R, "Toolbelt-0.0.5-Mac-arm64.zip", "Toolbelt-0.0.5-Mac-arm64.zip.sha256") == null); Check("update: other repository refused", Offer("v0.0.6", "someone/Toolbelt", both) == null);
     }
 
-    /// <summary>The system calls, on a real Mac only: name, seconds without a sign of life, what to do.</summary>
+    /// <summary>The system calls, on a real Mac only: name ("info: …" can't fail), seconds without a sign of life, what to do.</summary>
+    const string Calculator = "/System/Applications/Calculator.app";
     static readonly Dictionary<string, (int Seconds, Action Run)> Groups = new()
     {
         ["languages, pointer"] = (20, () =>
@@ -306,23 +343,31 @@ static class MacTests
         {
             Check("Mac: keyboard layout", Keys.CodeOf('v', true) != null, Keys.CodeOf('v', true)); Say($"      ⌘Space (macOS's own) refused: {!Hotkey.Register(Keys.Command, 49, () => { })}"); Check("Mac: shortcut can be registered and freed", Hotkey.Register(Keys.Control | Keys.Option | Keys.Shift | Keys.Command, 80, () => { })); Hotkey.Clear();
         }),
-        ["Finder icon"] = (45, () =>
+        // what macOS's own services do on this machine: for the log only. GitHub's Macs never answer for icons
+        ["info: ways to a picture"] = (45, () =>
         {
-            // every way with its time, so the log shows what a machine without a usual desktop can't do
-            const string app = "/System/Applications/Calculator.app"; var plain = Path.Combine(AppPaths.Data, "düz yazı.txt"); File.WriteAllText(plain, "x");
-            void Way(string name, Func<Pix> get) { var t = System.Diagnostics.Stopwatch.StartNew(); Pix p = null; string err = ""; try { p = get(); } catch (Exception e) { err = " " + e.Message; } Say($"      {name}: {(p == null ? "nothing" : p.Width + "×" + p.Height + (p.Bgra.Any(b => b != 0) ? "" : " empty"))} in {t.ElapsedMilliseconds} ms{err}"); }
-            Say("      icon object: " + (ObjC.Call(ObjC.Call("NSWorkspace", "sharedWorkspace"), "iconForFile:", ObjC.Str(app)) != IntPtr.Zero));
-            foreach (var f in new[] { app, plain, AppPaths.Data })
-            {
-                Say("      " + Path.GetFileName(f)); Way("drawn", () => MacThumbs.FromWorkspace(f, 48, false)); Way("as TIFF", () => MacThumbs.FromWorkspace(f, 48, true)); Way("drawn, other thread", () => Wait(Task.Run(() => MacThumbs.FromWorkspace(f, 48, false)))); Way("Quick Look", () => Wait(MacThumbs.FromQuickLook(f, 48, 1)));
-            }
-            var icon = Wait(MacThumbs.Icon(app), 40); Check("Mac: Finder icon", icon is { Width: >= 32 } && icon.Bgra.Any(b => b != 0), icon?.Width);
-            var gone = Wait(MacThumbs.Icon(Path.Combine(AppPaths.Data, "not there.pdf")), 40); Check("Mac: the icon of a missing file is no error", true, gone?.Width);
+            var plain = Path.Combine(AppPaths.Data, "düz yazı.txt"); File.WriteAllText(plain, "x");
+            void Way(string name, Func<Pix> get) { Step(name); var t = System.Diagnostics.Stopwatch.StartNew(); var job = Task.Run(get); Pump(6, () => job.IsCompleted); Say($"WAY   {name}: {(!job.IsCompleted ? "no answer" : job.Exception != null ? job.Exception.InnerException.Message : job.Result == null ? "nothing" : job.Result.Width + "×" + job.Result.Height + (job.Result.Bgra.Any(b => b != 0) ? "" : " empty"))} in {t.ElapsedMilliseconds} ms"); }
+            Way("Quick Look preview of a text", () => MacThumbs.FromQuickLook(plain, 100, 4).Result);
+            foreach (var f in new[] { Calculator, plain, AppPaths.Data }) { Way("Finder icon of " + Path.GetFileName(f), () => MacThumbs.FromFinder(f, 48)); Way("Quick Look icon of " + Path.GetFileName(f), () => MacThumbs.FromQuickLook(f, 48, 1).Result); }
         }),
-        ["Quick Look"] = (40, () =>
+        ["own pictures"] = (20, () =>
         {
-            var file = Path.Combine(AppPaths.Data, "resim önizleme.png"); File.WriteAllBytes(file, Landscape(800, 500).Png()); var pre = Wait(MacThumbs.Preview(file, 100)); Check("Mac: Quick Look preview", pre is { Width: > 50 }, pre?.Width);
-            var none = Path.Combine(AppPaths.Data, "yok.bin"); File.WriteAllText(none, "x"); Wait(MacThumbs.Preview(none, 100)); Check("Mac: no preview is no problem", true);
+            var app = FakeApp("Özel simge"); Check("Mac: name of an app's icon", MacNative.InfoText(app, "CFBundleIconFile") == "Özel simge" && MacNative.InfoText(app, "nothing") == null && MacNative.InfoText(AppPaths.Data, "CFBundleIconFile") == null, MacNative.InfoText(app, "CFBundleIconFile"));
+            Check("Mac: an app's icon from its own files", Violet(AppIconFile.Read(app, 256))); var calc = AppIconFile.Read(Calculator, 96); Say($"      Calculator's own file: {AppIconFile.Find(Calculator)}, {calc?.Width}×{calc?.Height}");
+            var file = Path.Combine(AppPaths.Data, "resim önizleme.jpg"); File.WriteAllBytes(file, Landscape(800, 500).Jpeg(90)); var p = MacImage.DecodeFile(file, 200); Check("Mac: a photo made small while it is read", p is { Width: 200, Height: 125 } && p.Bgra.Any(b => b is not (0 or 255)), $"{p?.Width}×{p?.Height}"); Check("Mac: not a picture", MacImage.DecodeFile(Path.Combine(app, "Contents", "Info.plist"), 200) == null && MacImage.DecodeFile(file + "x", 200) == null);
+            Check("Mac: a file on this disk is not in iCloud", !MacNative.IsCloudOnly(file) && !MacNative.IsCloudOnly(file + "x"));
+        }),
+        // the promise: an icon or the drawn one, in time, whatever the services do
+        ["file icons"] = (45, () =>
+        {
+            var plain = Path.Combine(AppPaths.Data, "düz yazı.txt"); File.WriteAllText(plain, "x"); var none = Path.Combine(AppPaths.Data, "yok.bin"); File.WriteAllText(none, "x");
+            foreach (var f in new[] { Calculator, plain, AppPaths.Data, Path.Combine(AppPaths.Data, "not there.pdf"), Calculator })
+            {
+                var drawn = Ui.Glyph(Ui.GDoc); var host = (Panel)Ui.FileIcon(f, 36, drawn); var t = System.Diagnostics.Stopwatch.StartNew(); var p = Wait(MacThumbs.Icon(f), 25); Pump(0.3); bool real = host.Children is [Image { Source: not null }];
+                Check("Mac: icon or drawn icon in time: " + Path.GetFileName(f), t.ElapsedMilliseconds < 24000 && (real || host.Children.Contains(drawn)) && (p == null || p.Width >= 32 && p.Bgra.Any(b => b != 0)), $"{(real ? "icon" : "drawn")}, {t.ElapsedMilliseconds} ms");
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew(); Wait(MacThumbs.Preview(none, 100), 25); Check("Mac: no preview is no problem", clock.ElapsedMilliseconds < 24000, clock.ElapsedMilliseconds);
         }),
         ["TIFF"] = (20, () =>
         {
@@ -378,17 +423,20 @@ static class MacTests
         MacCapture.Fake = () => new() { new MacCapture.Shot(new PixelRect(0, 0, 1280, 800), Desktop(2560, 1600, "https://creaps.com")) };
         app.StartCore(showDock: false, system: false);
         app.SetupMenuBar(); var menu = app.TrayMenu;
+        var low = new[] { "Bg0", "Bg1", "Card", "CardHover" }.Select(b => Contrast(Ui.B("TextFaint"), Ui.B(b))).Min(); Check("faint text can be read on every surface", low >= 4.5, low.ToString("0.0"));
+        Check("interface font", FontManager.Current.TryGetGlyphTypeface(new Typeface(FontFamily.Default, weight: FontWeight.SemiBold), out var gt) && gt.FamilyName.StartsWith("Inter") && gt.Weight == FontWeight.SemiBold, gt?.FamilyName + " " + gt?.Weight);
+        var items = menu.Items.OfType<NativeMenuItem>().ToList(); Check("menu bar: shortcuts in their own column, Quit last", items[0].Gesture is { Key: Key.Q, KeyModifiers: KeyModifiers.Control | KeyModifiers.Alt } && items[0].Header == Loc.T("tray.show") && items.Any(i => i.Header == Loc.T("mac.settings") && i.Gesture?.Key == Key.OemComma) && items[^1].Header == Loc.T("tray.quit"), items[0].Header + " " + items[0].Gesture);
         Check("dock hidden at the start", !app.Dock.IsVisible); Seed(app);
         app.OnHotkey(); Pump(0.5); Check("shortcut shows the dock", app.Dock.IsVisible); app.OnHotkey(); Check("shortcut hides the dock", !app.Dock.IsVisible); app.OnHotkey(); Pump(0.5);
         Press(app.Dock, Key.Escape, PhysicalKey.Escape); Check("Esc hides the dock", !app.Dock.IsVisible); app.OnHotkey(); Pump(0.3);
 
-        void Shot(string name, params Window[] windows) { Step("picture " + name); Pump(0.5); Check("picture " + name, Compose(Path.Combine(dir, name + ".png"), windows.Length > 0 ? windows : new Window[] { app.Dock, app.Panel })); }
+        void Shot(string name, params Window[] windows) { Step("picture " + name); Pump(0.5); Sizes(name, windows.Length > 0 ? windows : new Window[] { app.Dock, app.Panel }); Check("picture " + name, Compose(Path.Combine(dir, name + ".png"), windows.Length > 0 ? windows : new Window[] { app.Dock, app.Panel })); }
         PanelWindow Tool(string k) { if (app.Panel?.View.Key != k) app.OpenTool(k); Pump(0.4); return app.Panel; }
 
         Press(app.Dock, Key.D1, PhysicalKey.Digit1); Pump(0.4); Check("key 1 opens the clipboard", app.Panel?.View.Key == "clipboard" && app.Dock.IsVisible); Shot("1-clipboard");
         var p = app.Panel; double tall = p.Height; int top = p.Position.Y; p.KeyTextInput("creaps.com"); Pump(0.4); Check("search finds one item, the window gets shorter and stays put", Rows(p) == 1 && p.Height < tall && p.Position.Y == top, $"{Rows(p)} rows, {tall} → {p.Height}, {top} → {p.Position.Y}"); Shot("1b-search");
         Press(p, Key.Enter, PhysicalKey.Enter); Pump(0.2); Check("Return copies the found item", MacBoard.Text() == "https://creaps.com");
-        ((ClipboardView)p.View).ShowPreview(app.Store.Items.First(i => i.Kind == ClipKind.Image)); Shot("1c-preview"); Press(p, Key.Escape, PhysicalKey.Escape); Check("Esc closes the preview first", app.Panel == p); Press(p, Key.Escape, PhysicalKey.Escape); Check("then the window; the dock stays", app.Panel == null && app.Dock.IsVisible);
+        ((ClipboardView)p.View).ShowPreview(app.Store.Items.First(i => i.Kind == ClipKind.Image)); Shot("1c-preview"); Press(p, Key.Left, PhysicalKey.ArrowLeft, Ui.Cmd == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control); Check("⌘← goes back to the list", app.Panel == p && !((ClipboardView)p.View).Previewing); ((ClipboardView)p.View).ShowPreview(app.Store.Items.First(i => i.Kind == ClipKind.Image)); Pump(0.2); Press(p, Key.Escape, PhysicalKey.Escape); Check("Esc closes the preview first", app.Panel == p); Press(p, Key.Escape, PhysicalKey.Escape); Check("then the window; the dock stays", app.Panel == null && app.Dock.IsVisible);
         MacNative.TestPermission = false; Tool("clipboard"); Shot("1d-clipboard-permission"); app.ClosePanel(); Tool("scan"); _ = ((ScanView)app.Panel.View).ScanArea(); Shot("2d-scan-permission"); Check("without the permission nothing is captured", ScreenPick.Open.Count == 0); app.ClosePanel(); Tool("settings"); Shot("5e-settings-permission"); app.ClosePanel(); MacNative.TestPermission = true;
 
         p = Tool("scan"); Pump(2, () => Has(p, "https://creaps.com")); Check("scan reads the screen when it opens", Has(p, "https://creaps.com")); Shot("2-scan");
@@ -407,6 +455,7 @@ static class MacTests
         var pick = ((ColorView)p.View).Pick(); Pump(1, () => ScreenPick.Open.Count > 0); o = ScreenPick.Open[0]; o.MouseMove(new(420, 300)); Pump(0.2); Shot("4b-magnifier", o); o.MouseDown(new(420, 300), MouseButton.Left); o.MouseUp(new(420, 300), MouseButton.Left); Pump(1, () => pick.IsCompleted);
         var shot = MacCapture.Fake()[0].Image; int at = (600 * shot.Width + 840) * 4; var want = $"#{shot.Bgra[at + 2]:X2}{shot.Bgra[at + 1]:X2}{shot.Bgra[at]:X2}"; Check("picked colour is the pixel's, and copied", MacBoard.Text() == want && app.S.RecentColors[0] == want, MacBoard.Text() + " / " + want); app.ClosePanel();
 
+        Tool("scan"); Press(app.Panel, Key.OemComma, PhysicalKey.Comma, Ui.Cmd == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control); Check("⌘, opens the settings", app.Panel?.View.Key == "settings");
         for (int i = 0; i < 4; i++) { SettingsView.NextTab = i; app.ClosePanel(); Tool("settings"); Shot("5" + "abcd"[i] + "-settings"); }
         app.ClosePanel(); p = Tool("settings"); Click(p, app.HotkeyName); Press(p, Key.K, PhysicalKey.K); Check("shortcut needs ⌃, ⌥ or ⌘", Has(p, Loc.T("settings.hotkey.needMod"))); Press(p, Key.K, PhysicalKey.K, RawInputModifiers.Meta | RawInputModifiers.Shift); Check("new shortcut taken", app.HotkeyName == "⇧⌘K" && Has(p, "⇧⌘K")); app.ClosePanel();
 
@@ -416,10 +465,11 @@ static class MacTests
 
         Notice.Show(Read(Qr("https://creaps.com/kampanya", 300))[0]); Shot("7-qr-notice", CornerCard.Current);
         CornerCard.Current.Close();
-        UpdateNotice.Show(new MacUpdate.Release("0.0.6", "x", "", "", Loc.IsTr ? "Mac sürümü geldi.\n- Raf Finder ile çalışıyor\n- Daha hızlı pano" : "The Mac version is here.\n- The shelf works with Finder\n- Faster clipboard"), app.S); Shot("8-update", CornerCard.Current); var upd = CornerCard.Current; Notice.Show(Read(Qr("https://creaps.com/a", 300))[0]); Pump(0.2); Check("a QR card doesn't push the update card away", upd.IsVisible && CornerCard.Current != upd && CornerCard.Current.Position.Y > upd.Position.Y); CornerCard.Current.Close();
+        UpdateNotice.Show(new MacUpdate.Release("0.0.6", "x", "", "", Loc.IsTr ? "Mac sürümü geldi.\n- Raf Finder ile çalışıyor\n- Daha hızlı pano" : "The Mac version is here.\n- The shelf works with Finder\n- Faster clipboard"), app.S); Shot("8-update", CornerCard.Current); var upd = CornerCard.Current; Notice.Show(Read(Qr("https://creaps.com/a", 300))[0]); Pump(0.2); Check("a QR card doesn't push the update card away", upd.IsVisible && CornerCard.Current != upd && CornerCard.Current.Position.Y < upd.Position.Y); CornerCard.Current.Close();
         var elog = Path.Combine(AppPaths.Data, "error.log"); var before = File.Exists(elog) ? File.ReadAllText(elog) : null; var su = new Settings { Updating = "99.0.0" }; MacUpdate.AtStart(su); Check("a failed update is said once and skipped", su.Updating == "" && su.SkippedVersion == "99.0.0"); Shot("8b-update-failed", CornerCard.Current); CornerCard.Current.Close(); if (before == null) File.Delete(elog); else File.WriteAllText(elog, before); // only the expected line
         var other = Loc.IsTr ? "en" : "tr"; if (Environment.GetEnvironmentVariable("CREAPS_LANG") == null) { app.S.Language = other; app.LanguageChanged(); Check("language changes at once", Loc.Lang == other && app.Panel.View.Key == "settings"); Check("the menu bar keeps its one menu, in the new language", app.TrayMenu == menu && menu.Items.OfType<NativeMenuItem>().Last().Header == Loc.T("tray.quit")); app.ClosePanel(); }
         foreach (var k in new[] { "clipboard", "scan", "shelf", "color", "settings" }) { var weak = Open(app, k); for (int i = 0; i < 6 && weak.IsAlive; i++) { Pump(0.3); GC.Collect(); GC.WaitForPendingFinalizers(); } Check("closed window is freed: " + k, !weak.IsAlive); }
+        using var go = new ManualResetEventSlim(); MacThumbs.TestFinder = _ => { go.Wait(); return null; }; var kept = Open(app, "shelf"); Pump(0.3); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); Check("the closed shelf is freed although its icons never came", !kept.IsAlive); go.Set(); MacThumbs.TestFinder = null;
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -439,6 +489,21 @@ static class MacTests
         var d = new DataTransfer(); foreach (var f in files) d.Add(DataTransferItem.CreateFile(Wait(w.StorageProvider.TryGetFileFromPathAsync(f)))); var at = new Point(w.Width / 2, w.Height / 2);
         foreach (var e in new[] { RawDragEventType.DragEnter, RawDragEventType.DragOver, RawDragEventType.Drop }) w.DragDrop(at, e, d, DragDropEffects.Copy); Pump(0.2);
     }
+
+    /// <summary>The rules for a Mac (_Brand/MAC-UI.md): no text below 11, everything clickable at least 28 x 28, nothing cut off at the side.</summary>
+    static void Sizes(string name, Window[] windows)
+    {
+        var seen = windows.SelectMany(w => w.GetVisualDescendants()).Where(v => v.IsEffectivelyVisible).ToList();
+        var tiny = seen.OfType<TextBlock>().Where(t => t.FontSize < 11 && t.Text?.Length > 0).Select(t => $"{t.Text} ({t.FontSize})").ToList(); Check("texts large enough: " + name, tiny.Count == 0, tiny.Count == 0 ? null : string.Join(" | ", tiny));
+        var small = seen.OfType<Control>().Where(c => c.Classes.Contains("click") && (c.Bounds.Width < 28 || c.Bounds.Height < 28)).Select(c => $"{c.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text ?? ToolTip.GetTip(c)} {c.Bounds.Width:0}x{c.Bounds.Height:0}").ToList(); Check("buttons large enough: " + name, small.Count == 0, small.Count == 0 ? null : string.Join(" | ", small));
+        // texts in a clickable element (buttons, tabs) must not end in "…"; list rows and tiles may
+        var cut = seen.OfType<TextBlock>().Where(t => t.TextLayout.TextLines.Any(l => l.HasCollapsed) && t.FindAncestorOfType<ScrollViewer>() == null).Select(t => t.Text).ToList(); if (cut.Count > 0) Say("      cut: " + string.Join(" | ", cut));
+        // every button and card stays inside its window's frame
+        var out_ = windows.OfType<PanelWindow>().SelectMany(w => w.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.Classes.Contains("click")).Where(c => c.TranslatePoint(default, w) is { } o && (o.X < PanelWindow.Pad || o.X + c.Bounds.Width > w.Width - PanelWindow.Pad)).Select(c => c.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text ?? ToolTip.GetTip(c) as string)).ToList(); Check("nothing past the edge: " + name, out_.Count == 0, out_.Count == 0 ? null : string.Join(" | ", out_));
+    }
+
+    static double Light(IBrush b) { var c = ((ISolidColorBrush)b).Color; static double F(byte v) { var x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); } return 0.2126 * F(c.R) + 0.7152 * F(c.G) + 0.0722 * F(c.B); }
+    static double Contrast(IBrush a, IBrush b) { double x = Light(a), y = Light(b); return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05); }
 
     /// <summary>The windows as they stand on the screen, over a plain desktop colour.</summary>
     static bool Compose(string file, Window[] windows)

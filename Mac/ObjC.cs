@@ -132,13 +132,14 @@ public static class ObjC
 
     /// <summary>
     /// Calls a method that answers through a completion block and waits (without blocking) for the answer. The result is
-    /// retained: give it back with <see cref="Release"/>. Zero = error or no answer in time (<paramref name="quiet"/>: not logged).
+    /// retained: give it back with <see cref="Release"/>. Zero = error (<paramref name="quiet"/>: not logged) or no answer in time
+    /// (logged, unless <paramref name="noAnswer"/> takes care of it).
     /// </summary>
-    public static async Task<IntPtr> Ask(Action<IntPtr> call, int timeoutMs = 8000, bool quiet = false)
+    public static async Task<IntPtr> Ask(Action<IntPtr> call, int timeoutMs = 8000, bool quiet = false, Action noAnswer = null)
     {
         var tcs = new TaskCompletionSource<IntPtr>(quiet, TaskCreationOptions.RunContinuationsAsynchronously);
         Start(call, tcs);
-        if (await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs)) != tcs.Task && tcs.TrySetResult(IntPtr.Zero)) { App.LogError(new TimeoutException("No answer from the system call")); return IntPtr.Zero; }
+        if (await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs)) != tcs.Task && tcs.TrySetResult(IntPtr.Zero)) { if (noAnswer != null) noAnswer(); else App.LogError(new TimeoutException("No answer from the system call")); return IntPtr.Zero; }
         return await tcs.Task;
     }
 

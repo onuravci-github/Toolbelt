@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using Avalonia;
+using Avalonia.Media;
 
 namespace Toolbelt;
 
@@ -20,7 +21,10 @@ static class Program
         return Build().StartWithClassicDesktopLifetime(args);
     }
 
-    public static AppBuilder Build() => AppBuilder.Configure<App>().UsePlatformDetect().With(new MacOSPlatformOptions { ShowInDock = false });
+    public static AppBuilder Build() => AppBuilder.Configure<App>().UsePlatformDetect().WithAppFont().With(new MacOSPlatformOptions { ShowInDock = false });
+
+    /// <summary>Inter, for the app and for the pictures of the self-tests.</summary>
+    public static AppBuilder WithAppFont(this AppBuilder b) => b.WithInterFont().With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" });
 
     // ---------- one Toolbelt at a time: started at login and opened again by hand ----------
 

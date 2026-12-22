@@ -11,7 +11,7 @@ using Avalonia.Threading;
 
 namespace Toolbelt;
 
-/// <summary>The small floating rail on the screen edge: four tools and the settings gear.</summary>
+/// <summary>The small floating rail on the screen edge: four tools and the settings.</summary>
 public sealed class DockWindow : Window
 {
     public static readonly (string Key, string Icon, string Name)[] Tools =
@@ -85,7 +85,7 @@ public sealed class DockWindow : Window
             Background = Ui.B("Line"), Width = Horizontal ? 1 : 22, Height = Horizontal ? 22 : 1, Margin = Horizontal ? new Thickness(4, 0) : new Thickness(0, 4),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         });
-        var gear = Ui.IconButton(Ui.GSettings, Loc.T("dock.settings"), () => SettingsClicked?.Invoke(), 32, 15, Ui.B("TextDim"));
+        var gear = Ui.IconButton(Ui.GSettings, Loc.T("dock.settings"), () => SettingsClicked?.Invoke(), 32, 18, Ui.B("TextDim"));
         gear.CornerRadius = new CornerRadius(9);
         gear.Margin = new Thickness(2);
         ToolTip.SetPlacement(gear, TipSide(_s.Edge));
@@ -257,7 +257,6 @@ public sealed class DockWindow : Window
         public ToolButton(string icon, string name, DockEdge edge)
         {
             Width = 40; Height = 40;
-            Cursor = new Cursor(StandardCursorType.Hand);
             Background = Brushes.Transparent;
             ToolTip.SetTip(this, name);
             ToolTip.SetPlacement(this, TipSide(edge));
@@ -278,11 +277,11 @@ public sealed class DockWindow : Window
                 Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Child = new Panel { Children = { _icon, _iconActive } },
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, RenderTransform = TransformOperations.Parse("scale(1)"),
             };
-            _badgeText = Ui.Text("", 8.5, Brushes.White, FontWeight.Bold);
+            _badgeText = Ui.Text("", 11, Brushes.White, FontWeight.Bold);
             _badgeText.HorizontalAlignment = HorizontalAlignment.Center;
             _badge = new Border
             {
-                Child = _badgeText, MinWidth = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = Ui.B("Danger"), Padding = new Thickness(3, 0),
+                Child = _badgeText, MinWidth = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Background = Ui.Hex("#E03A5C"), Padding = new Thickness(4, 0),
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false, IsHitTestVisible = false,
             };
             Children.Add(_pointer); Children.Add(_tile); Children.Add(_badge);
