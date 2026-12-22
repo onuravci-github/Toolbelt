@@ -23,6 +23,7 @@ mac.allowed=Allowed
 mac.reopen=Reopen Toolbelt
 mac.clip.copyTip=Click to copy
 mac.lost=After an update macOS may forget permissions although their switch still looks on. Remove Toolbelt from the list in System Settings with the − button, then allow it again.
+mac.ocr.slow=Reading the text took too long. Try a smaller area.
 mac.saveFailed=Couldn't save the file
 mac.paste.need=Your copies are saved. To also paste them where you were, Toolbelt needs the Accessibility permission: it presses ⌘V for you, nothing else. Until then choosing an item only copies it.
 mac.paste.off=Only copy

@@ -179,8 +179,8 @@ public sealed class ColorView : ToolView
     async void FromFile()
     {
         // the clipboard image first; otherwise ask for a file
-        try { if (MacBoard.Types() is var t && !MacBoard.HasFiles(t) && MacBoard.HasImage(t) && Pix.Decode(MacBoard.Image(), 1200) is { } img) { await Analyze(img); return; } }
-        catch (Exception ex) { App.LogError(ex); }
+        if (await MacBoard.Picture(1200) is { } img) { await Analyze(img); return; }
+        if (Panel.IsClosed) return;
         if (await Panel.Ask(() => Files.PickFile(Panel, Loc.T("color.fromImage"), Files.Images)) is { } f && !Panel.IsClosed) await Analyze(Pix.Load(f, 1200));
     }
 

@@ -3,10 +3,13 @@ namespace Toolbelt;
 /// <summary>File pictures from the system: the Finder icon, and the Quick Look preview (a video frame, a PDF page, a document…).</summary>
 public static class MacThumbs
 {
-    /// <summary>The Finder icon of a file, folder or app; null if there is none. Main thread only.</summary>
-    public static unsafe Pix Icon(string path, double size = 48)
+    static readonly Worker Icons_ = new("Finder icons", 4000);
+
+    /// <summary>The Finder icon of a file, folder or app; null if there is none (or its server doesn't answer).</summary>
+    public static Task<Pix> Icon(string path, double size = 48) => MacNative.Mac ? Icons_.Ask(() => IconNow(path, size), null, 8000) : Task.FromResult<Pix>(null);
+
+    static unsafe Pix IconNow(string path, double size)
     {
-        if (!MacNative.Mac) return null;
         try
         {
             using var pool = ObjC.Pool.Open();

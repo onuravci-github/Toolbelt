@@ -112,14 +112,8 @@ public sealed class ScanView : ToolView
 
     async Task ScanClipboard()
     {
-        Pix img = null;
-        try
-        {
-            var types = MacBoard.Types();
-            if (MacBoard.HasFiles(types)) { if (MacBoard.FilePaths().FirstOrDefault(Pix.IsImage) is { } f) img = Pix.Load(f); }
-            else if (MacBoard.HasImage(types)) img = Pix.Decode(MacBoard.Image());
-        }
-        catch (Exception ex) { App.LogError(ex); }
+        var img = await MacBoard.Picture();
+        if (Panel.IsClosed) return;
         if (img == null) { _status.Text = ""; SetEmpty(Loc.T("scan.noClipImage")); return; }
         await Decode(img, Loc.T("scan.status.clipboard"), textFallback: true);
     }
@@ -211,14 +205,16 @@ public sealed class ScanView : ToolView
     {
         _status.Text = Loc.T("scan.reading");
         string text;
+        bool slow = false;
         try { text = await OcrService.Read(img); }
+        catch (TimeoutException) { text = null; slow = true; }
         catch (Exception ex) { App.LogError(ex); text = null; }
         if (Panel.IsClosed || run != _run) return;
         bool noTurkish = OcrService.TurkishMissing();
         if (string.IsNullOrWhiteSpace(text))
         {
             _status.Text = "";
-            SetEmpty(Loc.T(text == null ? "scan.ocr.unavailable" : "scan.ocr.none"));
+            SetEmpty(Loc.T(slow ? "mac.ocr.slow" : text == null ? "scan.ocr.unavailable" : "scan.ocr.none"));
             return;
         }
         // the point of reading text is to copy it: put it on the clipboard at once (it enters the history too)

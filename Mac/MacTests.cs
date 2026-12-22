@@ -16,39 +16,92 @@ namespace Toolbelt;
 /// <summary>
 /// Self-tests of the Mac version (built only with -p:SelfTest=true, never into a release); they run on Windows (preview) and on a
 /// Mac, without a screen. The real clipboard, screen and settings are never used: the clipboard is a private one, the screens are
-/// drawn pictures, and CREAPS_DATA_DIR must point to a test folder.
-///   --selftest          history, privacy rules, QR, colours, placement, updates; on a Mac also the system calls
+/// drawn pictures, and CREAPS_DATA_DIR must point to an empty test folder.
+///   --selftest          history, privacy rules, QR, colours, placement, updates
+///   --nativetest        the Mac's own calls: each group in a process of its own, ended when it takes too long
 ///   --shots=folder      opens every screen with sample data, uses it, and saves pictures
 /// </summary>
 static class MacTests
 {
     static int _fail, _ok;
-    static void Check(string name, bool ok, object info = null) { if (ok) _ok++; else _fail++; Console.WriteLine((ok ? "PASS  " : "FAIL  ") + name + (info == null ? "" : "  [" + info + "]")); }
+    static void Say(string s) { Console.WriteLine(s); Console.Out.Flush(); _alive = Environment.TickCount64; }
+    static void Check(string name, bool ok, object info = null) { if (ok) _ok++; else _fail++; Say((ok ? "PASS  " : "FAIL  ") + name + (info == null ? "" : "  [" + info + "]")); }
 
-    /// <summary>Said before a group of system calls: if one ends the process, the log shows which.</summary>
-    static void Step(string s) { Console.WriteLine("----  " + s); Console.Out.Flush(); }
+    // ---------- nothing may wait for ever ----------
+
+    static long _alive; static string _step = "start";
+    /// <summary>Said before each group: if a system call ends the process or never comes back, the log shows which.</summary>
+    static void Step(string s) { _step = s; Say("----  " + s); }
+
+    /// <summary>Ends the process when nothing was said for a while (a blocked thread can't be stopped any other way).</summary>
+    static void Watch(int seconds)
+    {
+        _alive = Environment.TickCount64;
+        new Thread(() =>
+        {
+            while (Environment.TickCount64 - Interlocked.Read(ref _alive) < seconds * 1000) Thread.Sleep(200);
+            Console.WriteLine($"FAIL  {_step} took too long (nothing for {seconds} s)"); Console.Out.Flush();
+            MacNative.ExitNow(1);
+        }) { IsBackground = true }.Start();
+    }
 
     public static bool TryRun(string[] args, out int code)
     {
         code = 0;
-        var shots = args.FirstOrDefault(a => a.StartsWith("--shots="))?[8..];
-        if (!args.Contains("--selftest") && shots == null) return false;
+        string V(string k) => args.FirstOrDefault(a => a.StartsWith(k))?[k.Length..];
+        string shots = V("--shots="), group = V("--native=");
+        if (!args.Contains("--selftest") && !args.Contains("--nativetest") && shots == null && group == null) return false;
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         if (!AppPaths.IsOverride) { Console.WriteLine("Set CREAPS_DATA_DIR to a test folder first."); code = 2; return true; }
         if (Directory.Exists(AppPaths.Data) && Directory.EnumerateFileSystemEntries(AppPaths.Data).Any(f => Path.GetFileName(f) != "error.log")) { Console.WriteLine("The test folder must be empty: " + AppPaths.Data); code = 2; return true; }
         Directory.CreateDirectory(AppPaths.Data);
-        MacNative.Quiet = shots != null;
-        Step("private pasteboard"); MacBoard.UsePrivate();
-        Step("Avalonia without a screen");
-        AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
-        try { if (shots == null) Logic(); else Shots(shots); }
-        catch (Exception x) { Check("no exception", false, x); }
-        foreach (var k in Loc.Missing) Check("text exists: " + k, false);
-        var log = Path.Combine(AppPaths.Data, "error.log");
-        Check("nothing in the error log", !File.Exists(log), File.Exists(log) ? File.ReadAllText(log) : null);
-        Console.WriteLine($"{_ok} passed, {_fail} failed");
-        code = _fail == 0 ? 0 : 1;
+        if (args.Contains("--nativetest")) code = NativeGroups();
+        else
+        {
+            if (group != null && !Groups.ContainsKey(group)) { Say("No such group: " + group); code = 2; return true; }
+            Watch(group != null ? Groups[group].Seconds : 20);
+            MacNative.Quiet = shots != null;
+            Step("private pasteboard"); MacBoard.UsePrivate();
+            if (!MacBoard.IsPrivate) { Say("FAIL  no private pasteboard; the real one is not used for tests"); MacNative.ExitNow(1); }
+            Step("Avalonia without a screen");
+            AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+            Step(group ?? "logic");
+            try { if (group != null) Groups[group].Run(); else if (shots == null) Logic(); else Shots(shots); }
+            catch (Exception x) { Check("no exception", false, x); }
+            foreach (var k in Loc.Missing) Check("text exists: " + k, false);
+            var log = Path.Combine(AppPaths.Data, "error.log");
+            Check("nothing in the error log", !File.Exists(log), File.Exists(log) ? File.ReadAllText(log) : null);
+            code = _fail == 0 ? 0 : 1;
+        }
+        Say($"{_ok} passed, {_fail} failed");
+        if (MacNative.Mac) MacNative.ExitNow(code); // not the usual way out: it waits for system calls that are still running
         return true;
+    }
+
+    const int TooLong = int.MinValue;
+
+    /// <summary>Runs this program again for one group. Its lines are passed on; after the limit it is ended and the next one follows.</summary>
+    static (int exit, string output) Run(string group, int seconds)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, new[] { "--native=" + group }) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        psi.Environment["CREAPS_DATA_DIR"] = Path.Combine(AppPaths.Data, group.Replace(' ', '-'));
+        var o = new System.Text.StringBuilder(); void Line(string l) { if (l != null) lock (o) o.AppendLine(l); }
+        using var p = System.Diagnostics.Process.Start(psi);
+        p.OutputDataReceived += (_, e) => Line(e.Data); p.ErrorDataReceived += (_, e) => Line(e.Data); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+        bool done = p.WaitForExit(seconds * 1000); if (!done) { p.Kill(true); p.WaitForExit(3000); } else p.WaitForExit(2000);
+        Thread.Sleep(100); lock (o) return (done ? p.ExitCode : TooLong, o.ToString().TrimEnd());
+    }
+
+    static int NativeGroups()
+    {
+        if (!MacNative.Mac) Say("Not a Mac: only the groups for every system.");
+        foreach (var (name, g) in Groups.Where(g => g.Key != "never ends" && MacNative.Mac))
+        {
+            Say("====  " + name);
+            var (exit, output) = Run(name, g.Seconds + 15); Say(output);
+            if (exit == 0) _ok++; else { _fail++; Say(exit == TooLong ? $"FAIL  {name} took too long" : $"FAIL  {name} (exit code {exit})"); }
+        }
+        return _fail == 0 ? 0 : 1;
     }
 
     /// <summary>Runs the app's real message loop (timers included) for a while, or until the condition holds.</summary>
@@ -59,7 +112,7 @@ static class MacTests
         t.Start(); Dispatcher.UIThread.PushFrame(frame); t.Stop();
     }
 
-    static T Wait<T>(Task<T> t, double seconds = 20) { Pump(seconds, () => t.IsCompleted); return t.IsCompleted ? t.Result : default; }
+    static T Wait<T>(Task<T> t, double seconds = 18) { Pump(seconds, () => t.IsCompleted); return t.IsCompleted ? t.Result : default; }
 
     // ---------- pictures made here ----------
 
@@ -163,7 +216,8 @@ static class MacTests
         foreach (var f in typeof(Ui).GetFields().Where(f => f.IsLiteral && f.Name.StartsWith('G') && f.Name is not ("GText" or "GDrag" or "GWifi"))) Check("symbol drawn: " + f.Name, GlyphIcon.Known((string)f.GetRawConstantValue()));
         var en = Loc.All("en").Keys.ToHashSet(); var tr = Loc.All("tr").Keys.ToHashSet(); Check("EN and TR have the same texts", en.SetEquals(tr), string.Join(",", en.Except(tr).Concat(tr.Except(en))));
         foreach (var l in new[] { "en", "tr" }) { var win = Loc.All(l).Where(t => (t.Value.Contains("Windows") || t.Value.Contains("Alt+")) && !t.Key.StartsWith("scan.ocr.tr.")).Select(t => t.Key).ToList(); Check("no Windows words: " + l, win.Count == 0, string.Join(",", win)); }
-        if (MacNative.Mac) Native();
+        var w = new Worker("test", 200); Check("a call that hangs: the caller goes on", w.Now(() => { Thread.Sleep(900); return 1; }, 7, 250) == 7 && w.Stuck && w.Now(() => 2, 8) == 8); Pump(1.2); Check("and later calls work again", w.Now(() => 3, 9) == 3);
+        var (exit, said) = Run("never ends", 15); Check("a test that hangs is ended and named", exit is not (0 or TooLong) && said.Contains("FAIL  never ends took too long"), exit);
     }
 
     static void Store(Settings s)
@@ -186,7 +240,7 @@ static class MacTests
     static void Clipboard(Settings s)
     {
         var st = new ClipboardStore(s); st.Watch(); st.Clear(true);
-        int Copy(string text = null, List<string> files = null, byte[] image = null, params string[] marks) { int n = st.Items.Count; MacBoard.Put(text, files, image, marks); st.Poll(); Pump(0.35); return st.Items.Count - n; }
+        int Copy(string text = null, List<string> files = null, byte[] image = null, params string[] marks) { int n = st.Items.Count; MacBoard.Put(text, files, image, marks); st.Poll(); Pump(marks.Length > 0 || !s.SaveHistory || st.IsPaused || !s.KeepImages ? 0.6 : 5, () => st.Items.Count != n); return st.Items.Count - n; }
         Check("copy: text", Copy("Merhaba İstanbul 👋") == 1 && st.Items[0].Kind == ClipKind.Text && st.Items[0].Text == "Merhaba İstanbul 👋", st.Items.FirstOrDefault()?.Text);
         Check("copy: link", Copy("https://creaps.com/a") == 1 && st.Items[0].Kind == ClipKind.Link);
         var png = Landscape(300, 200).Png(); Check("copy: image", Copy(image: png) == 1 && st.Items[0].Kind == ClipKind.Image && st.Items[0].Width == 300 && File.ReadAllBytes(st.Items[0].ImagePath).Length > 100);
@@ -228,24 +282,55 @@ static class MacTests
         Check("update: same version not offered", Offer("v0.0.5", R, "Toolbelt-0.0.5-Mac-arm64.zip", "Toolbelt-0.0.5-Mac-arm64.zip.sha256") == null); Check("update: other repository refused", Offer("v0.0.6", "someone/Toolbelt", both) == null);
     }
 
-    /// <summary>The system calls, on a real Mac only.</summary>
-    static void Native()
+    /// <summary>The system calls, on a real Mac only: name, seconds without a sign of life, what to do.</summary>
+    static readonly Dictionary<string, (int Seconds, Action Run)> Groups = new()
     {
-        Step("languages, pointer"); Check("Mac: screens", MacNative.Languages().Count > 0, string.Join(",", MacNative.Languages())); Check("Mac: pointer", MacNative.CursorPos() is var c && c.X > -20000, c);
-        Step("keyboard layout, helper process"); Check("Mac: the letter Q has a key", Keys.Find("q", 99) != 99 && Keys.Letter((ushort)Keys.Find("q", 99)) == "q", Keys.Find("q", 99)); Check("Mac: helper starts in its own session", Helper()); Check("Mac: folder rights", MacNative.CanWrite(AppPaths.Data) && !MacNative.CanWrite("/System"));
-        Step("permissions, front app"); Console.WriteLine($"      permissions here: paste {MacNative.CanPaste}, screen {MacNative.CanSeeScreen}, clipboard {MacBoard.Access}; front app {MacNative.FrontApp()}");
-        Step("running apps"); Check("Mac: running apps", MacNative.RunningApps().All(a => a.Name.Length > 0 && a.Pid > 0), string.Join(", ", MacNative.RunningApps().Select(a => a.Name)));
-        Step("shortcut"); Check("Mac: keyboard layout", Keys.CodeOf('v', true) != null, Keys.CodeOf('v', true)); Console.WriteLine($"      ⌘Space (macOS's own) refused: {!Hotkey.Register(Keys.Command, 49, () => { })}"); Check("Mac: shortcut can be registered and freed", Hotkey.Register(Keys.Control | Keys.Option | Keys.Shift | Keys.Command, 80, () => { })); Hotkey.Clear();
-        Step("Finder icon"); var icon = MacThumbs.Icon("/System/Applications/Calculator.app"); Check("Mac: Finder icon", icon is { Width: >= 32 } && icon.Bgra.Any(b => b != 0), icon?.Width);
-        Step("Quick Look"); var file = Path.Combine(AppPaths.Data, "resim önizleme.png"); File.WriteAllBytes(file, Landscape(800, 500).Png()); var pre = Wait(MacThumbs.Preview(file, 100)); Check("Mac: Quick Look preview", pre is { Width: > 50 }, pre?.Width);
-        var none = Path.Combine(AppPaths.Data, "yok.bin"); File.WriteAllText(none, "x"); Wait(MacThumbs.Preview(none, 100)); Check("Mac: no preview is no problem", true);
-        Step("TIFF"); var tiff = ObjC.Bytes(ObjC.Call(ObjC.Call("NSBitmapImageRep", "imageRepWithData:", ObjC.Data(Bands(200, 80, new (uint, double)[] { (0x8B6CFF, 1) }).Png())), "TIFFRepresentation")); var t = Pix.Decode(tiff); Check("Mac: TIFF, exact colour", t is { Width: 200 } && t.Bgra[2] == 0x8B && t.Bgra[1] == 0x6C && t.Bgra[0] == 0xFF, t == null ? null : $"{t.Bgra[2]:X2}{t.Bgra[1]:X2}{t.Bgra[0]:X2}");
-        Step("Vision languages"); var langs = OcrService.Installed(); Check("Mac: text recognition languages", langs.Contains("en-US"), string.Join(",", langs));
-        Step("Vision reading"); var en = Wait(OcrService.Read(TextImage("1.  Clipboard history", "2.  Scan a QR code", "3.  Shelf for files"), "en-US"), 60); Check("Mac: reads English, lines in order", en?.Split('\n') is { Length: 3 } l && l[0].Contains("Clipboard") && l[2].Contains("Shelf"), en?.Replace("\n", " | "));
-        if (langs.Any(x => x.StartsWith("tr"))) { var tr = Wait(OcrService.Read(TextImage("Işık şimdi yağmurlu gün, İstanbul'da öğle çiçek."), "tr-TR"), 60); Check("Mac: reads Turkish letters", new[] { "Işık", "şimdi", "yağmurlu", "İstanbul", "öğle", "çiçek" }.All(x => tr?.Contains(x) == true), tr); }
-        Step("screen capture"); ObjC.Call("NSApplication", "sharedApplication"); /* a plain command has no window server connection yet */ if (Environment.GetEnvironmentVariable("TOOLBELT_TEST_SCREEN") == "1" && MacNative.CanSeeScreen) { var shots = Wait(MacCapture.All(), 30); Check("Mac: screen pictures", shots is { Count: > 0 } && shots.All(x => x.Image.Width >= x.Bounds.Width && x.Image.Bgra.Any(b => b is not (0 or 255))), string.Join(", ", shots?.Select(x => $"{x.Bounds} {x.Image.Width}×{x.Image.Height}") ?? Array.Empty<string>())); }
-        else Console.WriteLine("      screen capture not tested here");
-    }
+        ["languages, pointer"] = (20, () =>
+        {
+            Check("Mac: screens", MacNative.Languages().Count > 0, string.Join(",", MacNative.Languages())); Check("Mac: pointer", MacNative.CursorPos() is var c && c.X > -20000, c);
+        }),
+        ["keyboard layout, helper process"] = (20, () =>
+        {
+            Check("Mac: the letter Q has a key", Keys.Find("q", 99) != 99 && Keys.Letter((ushort)Keys.Find("q", 99)) == "q", Keys.Find("q", 99)); Check("Mac: helper starts in its own session", Helper()); Check("Mac: folder rights", MacNative.CanWrite(AppPaths.Data) && !MacNative.CanWrite("/System"));
+        }),
+        ["permissions, front app"] = (20, () =>
+        {
+            Say($"      permissions here: paste {MacNative.CanPaste}, screen {MacNative.CanSeeScreen}, clipboard {MacBoard.Access}; front app {MacNative.FrontApp()}");
+        }),
+        ["running apps"] = (20, () =>
+        {
+            Check("Mac: running apps", MacNative.RunningApps().All(a => a.Name.Length > 0 && a.Pid > 0), string.Join(", ", MacNative.RunningApps().Select(a => a.Name)));
+        }),
+        ["shortcut"] = (20, () =>
+        {
+            Check("Mac: keyboard layout", Keys.CodeOf('v', true) != null, Keys.CodeOf('v', true)); Say($"      ⌘Space (macOS's own) refused: {!Hotkey.Register(Keys.Command, 49, () => { })}"); Check("Mac: shortcut can be registered and freed", Hotkey.Register(Keys.Control | Keys.Option | Keys.Shift | Keys.Command, 80, () => { })); Hotkey.Clear();
+        }),
+        ["Finder icon"] = (20, () =>
+        {
+            var icon = Wait(MacThumbs.Icon("/System/Applications/Calculator.app")); Check("Mac: Finder icon", icon is { Width: >= 32 } && icon.Bgra.Any(b => b != 0), icon?.Width);
+        }),
+        ["Quick Look"] = (40, () =>
+        {
+            var file = Path.Combine(AppPaths.Data, "resim önizleme.png"); File.WriteAllBytes(file, Landscape(800, 500).Png()); var pre = Wait(MacThumbs.Preview(file, 100)); Check("Mac: Quick Look preview", pre is { Width: > 50 }, pre?.Width);
+            var none = Path.Combine(AppPaths.Data, "yok.bin"); File.WriteAllText(none, "x"); Wait(MacThumbs.Preview(none, 100)); Check("Mac: no preview is no problem", true);
+        }),
+        ["TIFF"] = (20, () =>
+        {
+            var tiff = ObjC.Bytes(ObjC.Call(ObjC.Call("NSBitmapImageRep", "imageRepWithData:", ObjC.Data(Bands(200, 80, new (uint, double)[] { (0x8B6CFF, 1) }).Png())), "TIFFRepresentation")); var t = Pix.Decode(tiff); Check("Mac: TIFF, exact colour", t is { Width: 200 } && t.Bgra[2] == 0x8B && t.Bgra[1] == 0x6C && t.Bgra[0] == 0xFF, t == null ? null : $"{t.Bgra[2]:X2}{t.Bgra[1]:X2}{t.Bgra[0]:X2}");
+        }),
+        ["Vision languages"] = (30, () =>
+        {
+            var langs = Wait(OcrService.LoadLanguages()); Check("Mac: text recognition languages", langs.Contains("en-US"), string.Join(",", langs));
+        }),
+        ["Vision reads English"] = (45, () => { var en = Wait(OcrService.Read(TextImage("1.  Clipboard history", "2.  Scan a QR code", "3.  Shelf for files"), "en-US"), 42); Check("Mac: reads English, lines in order", en?.Split('\n') is { Length: 3 } l && l[0].Contains("Clipboard") && l[2].Contains("Shelf"), en?.Replace("\n", " | ")); }),
+        ["Vision reads Turkish"] = (45, () => { if (!Wait(OcrService.LoadLanguages()).Any(x => x.StartsWith("tr"))) { Say("      this macOS can't read Turkish"); return; } var tr = Wait(OcrService.Read(TextImage("Işık şimdi yağmurlu gün, İstanbul'da öğle çiçek."), "tr-TR"), 42); Check("Mac: reads Turkish letters", new[] { "Işık", "şimdi", "yağmurlu", "İstanbul", "öğle", "çiçek" }.All(x => tr?.Contains(x) == true), tr); }),
+        ["screen capture"] = (35, () =>
+        {
+            ObjC.Call("NSApplication", "sharedApplication"); /* a plain command has no window server connection yet */ if (Environment.GetEnvironmentVariable("TOOLBELT_TEST_SCREEN") == "1" && MacNative.CanSeeScreen) { var shots = Wait(MacCapture.All(), 30); Check("Mac: screen pictures", shots is { Count: > 0 } && shots.All(x => x.Image.Width >= x.Bounds.Width && x.Image.Bgra.Any(b => b is not (0 or 255))), string.Join(", ", shots?.Select(x => $"{x.Bounds} {x.Image.Width}×{x.Image.Height}") ?? Array.Empty<string>())); }
+            else Say("      screen capture not tested here");
+        }),
+        ["never ends"] = (2, () => Thread.Sleep(Timeout.Infinite)),
+    };
 
     static bool Helper()
     {

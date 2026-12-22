@@ -23,6 +23,7 @@ mac.allowed=İzin var
 mac.reopen=Toolbelt'i yeniden aç
 mac.clip.copyTip=Kopyalamak için tıkla
 mac.lost=Güncellemeden sonra macOS izinleri unutabilir; anahtar açık görünse bile. Sistem Ayarları'ndaki listeden Toolbelt'i − düğmesiyle kaldır, sonra yeniden izin ver.
+mac.ocr.slow=Yazıyı okumak çok uzun sürdü. Daha küçük bir alan dene.
 mac.saveFailed=Dosya kaydedilemedi
 mac.paste.need=Kopyaladıkların kaydediliyor. Bulunduğun yere yapıştırmak için Toolbelt'in Erişilebilirlik iznine ihtiyacı var: senin yerine yalnızca ⌘V'ye basar. O zamana kadar seçtiğin öğe sadece kopyalanır.
 mac.paste.off=Sadece kopyala

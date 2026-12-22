@@ -12,22 +12,34 @@ public static partial class OcrService
     /// <summary>Tests and pictures: a language list to use instead of the system's.</summary>
     internal static List<string> TestLanguages { get; set; }
 
-    /// <summary>The languages this macOS can read, as tags ("en-US", "tr-TR"…).</summary>
-    public static List<string> Installed()
+    /// <summary>The languages this macOS can read, as tags ("en-US", "tr-TR"…); empty until <see cref="LoadLanguages"/> has asked.</summary>
+    public static List<string> Installed() => TestLanguages ?? _languages ?? new();
+
+    static Task<List<string>> _asking;
+
+    /// <summary>Asks once, away from the screens: the first question to Vision can take seconds.</summary>
+    public static async Task<List<string>> LoadLanguages()
     {
-        if (TestLanguages != null) return TestLanguages;
-        if (_languages != null) return _languages;
-        if (!MacNative.Mac) return new();
+        if (TestLanguages == null && _languages == null && MacNative.Mac)
+        {
+            _asking ??= Task.Run(AskLanguages);
+            if (await Worker.Limit(_asking, 15000, null) is { Count: > 0 } l) _languages = l;
+            else if (_asking.IsCompleted) _asking = null;
+        }
+        return Installed();
+    }
+
+    static List<string> AskLanguages()
+    {
         try
         {
             using var pool = ObjC.Pool.Open();
             ObjC.Load("Vision");
             var r = Request();
-            try { _languages = ObjC.Items(ObjC.Call(r, "supportedRecognitionLanguagesAndReturnError:", IntPtr.Zero)).Select(ObjC.Text).ToList(); }
+            try { return ObjC.Items(ObjC.Call(r, "supportedRecognitionLanguagesAndReturnError:", IntPtr.Zero)).Select(ObjC.Text).ToList(); }
             finally { ObjC.Release(r); }
         }
-        catch (Exception e) { App.LogError(e); }
-        return _languages ?? new();
+        catch (Exception e) { App.LogError(e); return new(); }
     }
 
     /// <summary>Turkish text is likely: Toolbelt speaks Turkish, or Turkish is one of the user's languages.</summary>
@@ -43,15 +55,18 @@ public static partial class OcrService
         return r;
     }
 
-    /// <summary>Reads the text; null when text reading isn't available. <paramref name="language"/>: a tag, or null for the automatic choice.</summary>
+    /// <summary>Reads the text; null when text reading isn't available; TimeoutException when macOS doesn't finish. <paramref name="language"/>: a tag, or null for the automatic choice.</summary>
     public static async Task<string> Read(Pix img, string language = null)
     {
         if (!MacNative.Mac || TestText != null) return TestText ?? "";
-        var installed = Installed();
+        var installed = await LoadLanguages();
         if (installed.Count == 0) return null;
         var tag = language ?? Choose(App.Current?.S?.OcrLanguage, WantsTurkish(), installed);
         // small crops read much better when enlarged
-        return await Task.Run(() => ReadNow(Math.Max(img.Width, img.Height) < 1400 ? img.Resize(2) : img, tag));
+        var read = Task.Run(() => ReadNow(Math.Max(img.Width, img.Height) < 1400 ? img.Resize(2) : img, tag));
+        if (await Task.WhenAny(read, Task.Delay(40000)) == read) return await read;
+        App.LogError(new TimeoutException($"Vision didn't finish: {img.Width}×{img.Height} {tag}"));
+        throw new TimeoutException();
     }
     internal static string TestText { get; set; }
 

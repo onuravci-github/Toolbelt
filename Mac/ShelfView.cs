@@ -119,7 +119,7 @@ public sealed class ShelfView : ToolView
         else
         {
             picture.Child = IconOf(path, exists);
-            if (exists && File.Exists(path)) _ = LoadPreview(path, picture);
+            if (exists) _ = LoadPreview(path, picture);
         }
         var label = Ui.Wrapped(name, _k < 1 ? 9.5 : 10.5, exists ? Ui.B("Text") : Ui.B("TextFaint"), center: true);
         label.TextTrimming = TextTrimming.CharacterEllipsis; label.MaxLines = _k < 0.7 ? 1 : 2; label.Margin = new Thickness(4, 0, 4, 6 * _k);
@@ -149,8 +149,7 @@ public sealed class ShelfView : ToolView
     Control IconOf(string path, bool exists)
     {
         double size = 36 * _k;
-        if (exists && MacThumbs.Icon(path) is { } p) return new Image { Source = p.ToBitmap(), Width = size, Height = size };
-        return Ui.Glyph(Directory.Exists(path) ? Ui.GFolder : Ui.GDoc, 28 * _k, Ui.B("TextDim"));
+        return Ui.FileIcon(exists ? path : null, size, Ui.Glyph(System.IO.Path.HasExtension(path) ? Ui.GDoc : Ui.GFolder, 28 * _k, Ui.B("TextDim")));
     }
 
     static readonly string[] VideoExt = { ".mp4", ".mov", ".mkv", ".avi", ".wmv", ".webm", ".m4v", ".mpg", ".mpeg", ".3gp", ".ts", ".flv" };
@@ -197,7 +196,7 @@ public sealed class ShelfView : ToolView
         if (_summary == null) return;
         int n = AppRef.Shelf.Count;
         long bytes = 0;
-        foreach (var p in AppRef.Shelf) try { if (File.Exists(p)) bytes += new FileInfo(p).Length; } catch { }
+        foreach (var p in AppRef.Shelf) bytes += Files.Size(p);
         _summary.Text = n == 0 ? Loc.T("shelf.summary.empty") : _selected.Count > 0 ? Loc.F("shelf.summary.sel", _selected.Count, n) : Loc.F("shelf.summary", n, Size(bytes));
         foreach (var b in _actions) { b.Opacity = n > 0 ? 1 : 0.35; b.IsHitTestVisible = n > 0; }
     }

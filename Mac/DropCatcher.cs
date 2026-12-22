@@ -16,9 +16,9 @@ public sealed class DragWatcher : IDisposable
 {
     readonly Timer _timer;
     bool _pressed;
-    volatile bool _fired;
+    volatile bool _fired, _looking;
     int _downX, _downY;
-    int? _dragsBefore; // main thread only, like everything of AppKit
+    volatile int _dragsBefore = -1;
 
     /// <summary>The strip near the dock edge that counts as "near".</summary>
     public PixelRect Zone;
@@ -37,23 +37,24 @@ public sealed class DragWatcher : IDisposable
             return;
         }
         var (x, y) = MacNative.CursorPos();
-        if (!_pressed) { _pressed = true; _fired = false; _downX = x; _downY = y; Dispatcher.UIThread.Post(() => _dragsBefore = Drags()); return; }
-        if (_fired || Math.Abs(x - _downX) + Math.Abs(y - _downY) < 20 || !Placement.Contains(Zone, x, y)) return;
-        int dx = _downX, dy = _downY;
-        Dispatcher.UIThread.Post(() =>
+        if (!_pressed)
         {
-            // a window being moved, a selection…: nothing is being carried
-            if (_fired || _dragsBefore == null || Drags() == _dragsBefore || !MacNative.LeftDown) return;
-            _fired = true;
-            NearEdge?.Invoke(dx, dy);
-        });
+            _pressed = true; _fired = false; _downX = x; _downY = y; _dragsBefore = -1;
+            _ = MacBoard.Ask(MacBoard.Drags, -1).ContinueWith(t => _dragsBefore = t.Result, TaskScheduler.Default);
+            return;
+        }
+        if (_fired || _looking || _dragsBefore == -1 || Math.Abs(x - _downX) + Math.Abs(y - _downY) < 20 || !Placement.Contains(Zone, x, y)) return;
+        _looking = true;
+        _ = Look(_downX, _downY);
     }
 
-    /// <summary>Goes up when a real drag starts anywhere (macOS keeps a separate pasteboard for drags; its content isn't read).</summary>
-    static int Drags()
+    async Task Look(int downX, int downY)
     {
-        using var pool = ObjC.Pool.Open();
-        return (int)ObjC.Call(ObjC.Call("NSPasteboard", "pasteboardWithName:", ObjC.Str("Apple CFPasteboard drag")), "changeCount");
+        int n = await MacBoard.Ask(MacBoard.Drags, -1).ConfigureAwait(false);
+        _looking = false;
+        if (n == -1 || n == _dragsBefore || !MacNative.LeftDown) return; // a window being moved, a selection…: nothing is being carried
+        _fired = true;
+        Dispatcher.UIThread.Post(() => NearEdge?.Invoke(downX, downY));
     }
 
     public void Dispose() => _timer.Dispose();

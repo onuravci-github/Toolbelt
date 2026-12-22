@@ -7,7 +7,15 @@ namespace Toolbelt;
 /// <summary>Opening and showing files on a Mac, and the open/save panels.</summary>
 public static class Files
 {
-    public static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
+    /// <summary>A server or USB disk that is gone can keep a simple question waiting for a minute: then the file counts as missing.</summary>
+    static T Quick<T>(string path, Func<T> ask, T otherwise)
+    {
+        try { return !MacNative.Mac || !path.StartsWith("/Volumes/") ? ask() : Task.Run(ask) is var t && t.Wait(500) ? t.Result : otherwise; } catch { return otherwise; }
+    }
+
+    public static bool Exists(string p) => Quick(p, () => File.Exists(p) || Directory.Exists(p), false);
+    /// <summary>A file's size; 0 for folders and missing files.</summary>
+    public static long Size(string p) => Quick(p, () => new FileInfo(p) is { Exists: true } f ? f.Length : 0, 0);
 
     static void Run(string exe, params string[] args)
     {

@@ -199,6 +199,18 @@ public static partial class Ui
         return new Border { Child = sp, Background = B("Bg0"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2), HorizontalAlignment = stretch ? HorizontalAlignment.Stretch : HorizontalAlignment.Left };
     }
 
+    /// <summary>The Finder icon of a file; <paramref name="until"/> is shown until it is there (or if there is none).</summary>
+    public static Control FileIcon(string path, double size, Control until)
+    {
+        var host = new Panel { Children = { until } };
+        async void Load()
+        {
+            if (await MacThumbs.Icon(path, Math.Max(32, size)) is { } p) { host.Children.Clear(); host.Children.Add(new Image { Source = p.ToBitmap(), Width = size, Height = size }); }
+        }
+        if (path != null) Load();
+        return host;
+    }
+
     // ---------- menus ----------
 
     /// <summary>How many of our menus are open: a tool window must not close under its own menu.</summary>

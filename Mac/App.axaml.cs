@@ -56,7 +56,12 @@ public partial class App : Application
             if (!S.LoginDefaultDone && LoginItem.Installed) S.StartWithWindows = S.LoginDefaultDone = true;
             CheckPermissions();
             S.Save();
-            life.Exit += (_, _) => { Hotkey.Clear(); _watch?.Dispose(); Store.OnExit(); };
+            life.Exit += (_, _) =>
+            {
+                Hotkey.Clear(); _watch?.Dispose(); Store.OnExit();
+                // a system call that never came back must not keep the app (and an update) waiting
+                new Thread(() => { Thread.Sleep(3000); MacNative.ExitNow(0); }) { IsBackground = true }.Start();
+            };
             // started at login: nothing on screen, only the menu bar icon and ⌃⌥Q; opened by hand: the dock shows once
             StartCore(showDock: life.Args?.Contains(AppPaths.ArgTray) != true);
             if (life.Args?.Contains(AppPaths.ArgTray) == true) DispatcherTimer.RunOnce(MacNative.StepBack, TimeSpan.FromMilliseconds(200));

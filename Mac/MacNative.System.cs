@@ -9,6 +9,7 @@ public static partial class MacNative
     static unsafe class Sys
     {
         [DllImport("libc")] public static extern uint getuid();
+        [DllImport("libc")] public static extern void _exit(int code);
         [DllImport("libc")] public static extern int access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
         [DllImport("libc")] public static extern IntPtr* _NSGetEnviron();
         // posix_spawnattr_t is one pointer on macOS (spawn.h); these return the error number instead of setting errno
@@ -19,6 +20,9 @@ public static partial class MacNative
         [DllImport(CF)] public static extern IntPtr CFNotificationCenterGetDistributedCenter();
         [DllImport(CF)] public static extern void CFNotificationCenterAddObserver(IntPtr center, IntPtr observer, delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, void> callback, IntPtr name, IntPtr obj, nint suspension);
     }
+
+    /// <summary>Ends the process now, without waiting for system calls that never came back.</summary>
+    public static void ExitNow(int code) { if (Mac) Sys._exit(code); else System.Diagnostics.Process.GetCurrentProcess().Kill(); }
 
     public static uint UserId => Mac ? Sys.getuid() : 0;
     public static bool CanWrite(string path) => Mac && Sys.access(path, 2 /* W_OK */) == 0;

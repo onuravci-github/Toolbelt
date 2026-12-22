@@ -68,11 +68,11 @@ public static class MacCapture
         try
         {
             if (OperatingSystem.IsMacOSVersionAtLeast(14) && ObjC.Load("ScreenCaptureKit"))
-                content = await ObjC.Ask(block => { using var pool = ObjC.Pool.Open(); ObjC.SendBools(ObjC.Class("SCShareableContent"), ObjC.Sel("getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:"), false, false, block); });
+                content = await ObjC.Ask(block => { using var pool = ObjC.Pool.Open(); ObjC.SendBools(ObjC.Class("SCShareableContent"), ObjC.Sel("getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:"), false, false, block); }, 5000);
             foreach (var d in displays)
             {
                 var img = content == IntPtr.Zero ? IntPtr.Zero : await Kit(content, d);
-                if (img == IntPtr.Zero) img = Old(d);
+                if (img == IntPtr.Zero) img = await Worker.Limit(Task.Run(() => Old(d)), 4000, IntPtr.Zero, late: ObjC.Release);
                 if (img == IntPtr.Zero) continue;
                 var handle = img;
                 var p = await Task.Run(() => MacImage.FromCGImage(handle));
@@ -105,7 +105,7 @@ public static class MacCapture
 
         async Task<IntPtr> Done()
         {
-            try { return await ObjC.Ask(block => { using var pool = ObjC.Pool.Open(); ObjC.SendVoid(ObjC.Class("SCScreenshotManager"), ObjC.Sel("captureImageWithFilter:configuration:completionHandler:"), filter, config, block); }); }
+            try { return await ObjC.Ask(block => { using var pool = ObjC.Pool.Open(); ObjC.SendVoid(ObjC.Class("SCScreenshotManager"), ObjC.Sel("captureImageWithFilter:configuration:completionHandler:"), filter, config, block); }, 5000); }
             finally { ObjC.Release(filter); ObjC.Release(config); }
         }
     }

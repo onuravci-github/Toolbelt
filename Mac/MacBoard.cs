@@ -18,48 +18,70 @@ public static class MacBoard
     };
     public static bool IsSecret(IEnumerable<string> types) => types.Any(Secret.Contains);
 
+    /// <summary>
+    /// Everything of the pasteboard happens on this one thread: the content often comes from the app that copied it, and macOS may
+    /// put a question on the screen first. Neither may hold up the dock.
+    /// </summary>
+    static readonly Worker Thread_ = new("Pasteboard");
+    public static Task<T> Ask<T>(Func<T> read, T otherwise, int ms = 5000) => Thread_.Ask(read, otherwise, ms);
+
     static IntPtr _private;
     static IntPtr Board => _private != IntPtr.Zero ? _private : ObjC.Call("NSPasteboard", "generalPasteboard");
 
     /// <summary>From here on a private pasteboard is used instead of the user's clipboard (tests).</summary>
-    internal static void UsePrivate()
+    internal static void UsePrivate() => Thread_.Now(() =>
     {
         if (MacNative.Mac) { using var pool = ObjC.Pool.Open(); _private = ObjC.Retain(ObjC.Call("NSPasteboard", "pasteboardWithUniqueName")); if (_private == IntPtr.Zero) throw new InvalidOperationException("No private pasteboard: the real one must not be used"); }
-    }
+        return true;
+    }, false);
+    internal static bool IsPrivate => _private != IntPtr.Zero || !MacNative.Mac;
 
     // the development preview's clipboard
     static int _count; static string _text; static List<string> _files; static byte[] _image; static string[] _marks = System.Array.Empty<string>();
 
     /// <summary>Goes up with every copy anywhere; reading it is free and never asks for a permission.</summary>
-    public static int Count { get { if (!MacNative.Mac) return _count; using var pool = ObjC.Pool.Open(); return (int)ObjC.Call(Board, "changeCount"); } }
+    public static int Count => Thread_.Now(() => { if (!MacNative.Mac) return _count; using var pool = ObjC.Pool.Open(); return (int)ObjC.Call(Board, "changeCount"); }, -1);
 
-    public static List<string> Types()
+    public static List<string> Types() => Thread_.Now<List<string>>(() =>
     {
         if (!MacNative.Mac) return _marks.Concat(new[] { _files != null ? FileUrl : null, _text != null ? Utf8 : null, _image != null ? Png : null }.Where(t => t != null)).ToList();
         using var pool = ObjC.Pool.Open();
         return ObjC.Items(ObjC.Call(Board, "types")).Select(ObjC.Text).Where(t => t != null).ToList();
-    }
+    }, new());
 
     /// <summary>macOS can keep apps from reading the clipboard ("Paste from Other Apps"): 0 not decided, 1 asks every time, 2 allowed, 3 never.</summary>
-    public static int Access
+    public static int Access => Thread_.Now(() =>
     {
-        get
-        {
-            if (!MacNative.Mac) return 2;
-            using var pool = ObjC.Pool.Open();
-            var b = Board;
-            return ObjC.Can(b, "accessBehavior") ? (int)ObjC.Call(b, "accessBehavior") : 2;
-        }
+        if (!MacNative.Mac) return 2;
+        using var pool = ObjC.Pool.Open();
+        var b = Board;
+        return ObjC.Can(b, "accessBehavior") ? (int)ObjC.Call(b, "accessBehavior") : 2;
+    }, 2, 300);
+
+    /// <summary>Goes up when a real drag starts anywhere (macOS keeps a separate pasteboard for drags; its content isn't read).</summary>
+    public static int Drags()
+    {
+        if (!MacNative.Mac) return 0;
+        using var pool = ObjC.Pool.Open();
+        return (int)ObjC.Call(ObjC.Call("NSPasteboard", "pasteboardWithName:", ObjC.Str("Apple CFPasteboard drag")), "changeCount");
     }
 
-    public static string Text()
+    /// <summary>The picture on the clipboard (also one copied as a file), or null.</summary>
+    public static Task<Pix> Picture(int maxSide = 0) => Ask(() =>
+    {
+        var types = Types();
+        if (HasFiles(types)) return FilePaths().FirstOrDefault(Pix.IsImage) is { } f ? Pix.Load(f, maxSide) : null;
+        return HasImage(types) ? Pix.Decode(Image(), maxSide) : null;
+    }, null, 15000);
+
+    public static string Text() => Thread_.Now<string>(() =>
     {
         if (!MacNative.Mac) return _text;
         using var pool = ObjC.Pool.Open();
         return ObjC.Text(ObjC.Call(Board, "stringForType:", ObjC.Str(Utf8)));
-    }
+    }, null);
 
-    public static List<string> FilePaths()
+    public static List<string> FilePaths() => Thread_.Now<List<string>>(() =>
     {
         if (!MacNative.Mac) return _files ?? new();
         using var pool = ObjC.Pool.Open();
@@ -72,17 +94,17 @@ public static class MacBoard
             if (!string.IsNullOrEmpty(p)) l.Add(p);
         }
         return l;
-    }
+    }, new());
 
     /// <summary>The image as a file (PNG if there is one, else TIFF), or null.</summary>
-    public static byte[] Image()
+    public static byte[] Image() => Thread_.Now<byte[]>(() =>
     {
         if (!MacNative.Mac) return _image;
         using var pool = ObjC.Pool.Open();
         foreach (var t in new[] { Png, Tiff, "public.heic", "public.jpeg" })
             if (ObjC.Bytes(ObjC.Call(Board, "dataForType:", ObjC.Str(t))) is { Length: > 0 } b) return b;
         return null;
-    }
+    }, null);
 
     public static bool HasImage(List<string> types) => types.Any(t => t is Png or Tiff or "public.heic" or "public.jpeg");
     public static bool HasFiles(List<string> types) => types.Contains(FileUrl);
@@ -90,25 +112,25 @@ public static class MacBoard
 
     // ---------- writing: true when it is really on the clipboard ----------
 
-    public static bool SetText(string text)
+    public static bool SetText(string text) => Thread_.Now<bool>(() =>
     {
         if (!MacNative.Mac) { Put(text: text); return true; }
         using var pool = ObjC.Pool.Open();
         var b = Board;
         ObjC.Call(b, "clearContents");
         return ObjC.Bool(b, ObjC.Sel("setString:forType:"), ObjC.Str(text), ObjC.Str(Utf8));
-    }
+    }, false);
 
-    public static bool SetFiles(IReadOnlyList<string> paths)
+    public static bool SetFiles(IReadOnlyList<string> paths) => Thread_.Now<bool>(() =>
     {
         if (!MacNative.Mac) { Put(files: paths.ToList()); return true; }
         using var pool = ObjC.Pool.Open();
         var b = Board;
         ObjC.Call(b, "clearContents");
         return ObjC.Bool(b, ObjC.Sel("writeObjects:"), ObjC.Array(paths.Select(ObjC.FileUrl).ToList()));
-    }
+    }, false);
 
-    public static bool SetImage(byte[] png)
+    public static bool SetImage(byte[] png) => Thread_.Now<bool>(() =>
     {
         if (png == null) return false;
         if (!MacNative.Mac) { Put(image: png); return true; }
@@ -121,12 +143,12 @@ public static class MacBoard
         var tiff = ObjC.Call(ObjC.Call("NSBitmapImageRep", "imageRepWithData:", data), "TIFFRepresentation");
         if (tiff != IntPtr.Zero) ObjC.Bool(b, ObjC.Sel("setData:forType:"), tiff, ObjC.Str(Tiff));
         return ok;
-    }
+    }, false, 4000);
 
     /// <summary>Fills the preview clipboard, as another app would (tests; on a Mac the private pasteboard).</summary>
-    internal static void Put(string text = null, List<string> files = null, byte[] image = null, params string[] marks)
+    internal static void Put(string text = null, List<string> files = null, byte[] image = null, params string[] marks) => Thread_.Now(() =>
     {
-        if (!MacNative.Mac) { _text = text; _files = files; _image = image; _marks = marks; _count++; return; }
+        if (!MacNative.Mac) { _text = text; _files = files; _image = image; _marks = marks; _count++; return true; }
         if (_private == IntPtr.Zero) throw new InvalidOperationException("UsePrivate first");
         if (files != null) SetFiles(files); else if (image != null) SetImage(image);
         using var pool = ObjC.Pool.Open();
@@ -135,5 +157,6 @@ public static class MacBoard
             if (image == null) SetText(text); else ObjC.Bool(Board, ObjC.Sel("setString:forType:"), ObjC.Str(text), ObjC.Str(Utf8));
         }
         foreach (var m in marks) ObjC.Bool(Board, ObjC.Sel("setString:forType:"), ObjC.Str(""), ObjC.Str(m));
-    }
+        return true;
+    }, false);
 }

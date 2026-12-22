@@ -135,12 +135,15 @@ public sealed class SettingsView : ToolView
         Row(Loc.T("settings.scan.onOpen"), Loc.T("settings.scan.onOpen.desc"), Ui.Toggle(S.ScanOnOpen, v => { S.ScanOnOpen = v; S.Save(); }));
         // the text-reading language: only when macOS has more than one to choose from
         var langs = OcrService.Installed();
+        if (langs.Count == 0) _ = AfterLoading();
         if (langs.Count < 2) return;
         var list = langs.Select(t => (Tag: t, Name: LanguageName(t))).OrderBy(l => l.Name, StringComparer.Create(Loc.Culture, true)).ToList();
         int sel = 1 + list.FindIndex(t => string.Equals(t.Tag, S.OcrLanguage, StringComparison.OrdinalIgnoreCase));
         Row(Loc.T("settings.scan.ocrLang"), Loc.T("settings.scan.ocrLang.desc"), Ui.Dropdown(new[] { Loc.T("settings.scan.ocrLang.auto") }.Concat(list.Select(l => l.Name)).ToArray(), sel,
             i => { S.OcrLanguage = i == 0 ? "" : list[i - 1].Tag; S.Save(); }, 150));
     }
+
+    async Task AfterLoading() { if ((await OcrService.LoadLanguages()).Count > 1 && !Panel.IsClosed && _tab == 2) Build(); }
 
     static string LanguageName(string tag)
     {
@@ -198,8 +201,7 @@ public sealed class SettingsView : ToolView
         }
     }
 
-    static Control AppIcon(string path, double size) => path != null && Files.Exists(path) && MacThumbs.Icon(path, 32) is { } p
-        ? new Image { Source = p.ToBitmap(), Width = size, Height = size } : new Border { Width = size, Height = size, CornerRadius = new CornerRadius(4), Background = Ui.B("Line2") };
+    static Control AppIcon(string path, double size) => Ui.FileIcon(path, size, new Border { Width = size, Height = size, CornerRadius = new CornerRadius(4), Background = Ui.B("Line2") });
 
     /// <summary>The apps that are open right now, with their icons; plus "Browse…" for any other one.</summary>
     void ShowAppPicker(Control target)

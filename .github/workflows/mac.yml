@@ -1,5 +1,5 @@
 # Builds the Mac version on real Macs, tests it there and keeps the packages. Started by hand (or by pushing the mac branch).
-# The Intel Mac does the whole job and packs both kinds; mac-arm.yml repeats the tests on Apple Silicon when a machine is free.
+# The Intel Mac does the whole job and packs both kinds; Apple Silicon machines are too scarce to wait for.
 name: Mac
 on:
   workflow_dispatch:
@@ -20,17 +20,35 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - run: dotnet build Mac/Toolbelt.Mac.csproj -c Release -p:SelfTest=true -o test-app -nologo -warnaserror
-      # history, privacy, QR, colours, and the Mac's own calls (private clipboard; the runner's screen, if it is allowed)
+      # history, privacy, QR, colours and the texts, with a private clipboard
       - name: Self-tests in both languages
+        timeout-minutes: 5
+        shell: bash
         run: |
-          bad=0; for l in en tr; do CREAPS_LANG=$l CREAPS_DATA_DIR=$RUNNER_TEMP/self-$l TOOLBELT_TEST_SCREEN=1 ./test-app/Toolbelt --selftest || bad=1; done; exit $bad
+          mkdir -p "$RUNNER_TEMP/logs"; bad=0
+          for l in en tr; do CREAPS_LANG=$l CREAPS_DATA_DIR=$RUNNER_TEMP/self-$l ./test-app/Toolbelt --selftest 2>&1 | tee "$RUNNER_TEMP/logs/self-$l.txt" || bad=1; done; exit $bad
+      # the Mac's own calls: every group in a process of its own that is ended when it takes too long; the runner's screen, if it is allowed
+      - name: The Mac's own calls
+        if: always()
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          CREAPS_LANG=en CREAPS_DATA_DIR=$RUNNER_TEMP/native TOOLBELT_TEST_SCREEN=1 ./test-app/Toolbelt --nativetest 2>&1 | tee "$RUNNER_TEMP/logs/native.txt"
       - name: Pictures of every screen
         if: always()
+        timeout-minutes: 5
+        shell: bash
         run: |
-          bad=0; for l in en tr; do CREAPS_LANG=$l CREAPS_DATA_DIR=$RUNNER_TEMP/shots-$l ./test-app/Toolbelt --shots=$RUNNER_TEMP/pictures/$l || bad=1; done; exit $bad
+          mkdir -p "$RUNNER_TEMP/logs"; bad=0
+          for l in en tr; do CREAPS_LANG=$l CREAPS_DATA_DIR=$RUNNER_TEMP/shots-$l ./test-app/Toolbelt --shots=$RUNNER_TEMP/pictures/$l 2>&1 | tee "$RUNNER_TEMP/logs/pictures-$l.txt" || bad=1; done; exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "logs-${{ matrix.os }}", path: "${{ runner.temp }}/logs" }
       # a native crash leaves no message of its own: macOS writes the report a few seconds later
       - name: Crash report
         if: failure()
+        timeout-minutes: 2
         run: |
           sleep 20
           for f in ~/Library/Logs/DiagnosticReports/Toolbelt*.ips; do [ -f "$f" ] && { echo "== $f"; python3 - "$f" <<'PY'
@@ -73,6 +91,7 @@ jobs:
       # a native crash leaves no message of its own: macOS writes the report a few seconds later
       - name: Crash report
         if: failure()
+        timeout-minutes: 2
         run: |
           sleep 20
           for f in ~/Library/Logs/DiagnosticReports/Toolbelt*.ips; do [ -f "$f" ] && { echo "== $f"; python3 - "$f" <<'PY'

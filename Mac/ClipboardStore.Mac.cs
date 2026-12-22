@@ -20,41 +20,62 @@ public sealed partial class ClipboardStore
         _poll.Start();
     }
 
-    internal void Poll()
-    {
-        var before = LastApp;
-        if (MacNative.FrontApp() is { } a) LastApp = a;
-        int n = MacBoard.Count;
-        if (n == _seen) return;
-        _seen = n;
-        // the copy may be from the app that was in front a moment ago (copy, then ⌘Tab): an ignored one counts then too
-        _from = before != null && Ignored(before) ? before : LastApp;
-        OnClipboardChanged();
-    }
+    bool _polling;
+    int _writes; // our own copies
 
-    internal void Capture()
+    internal async void Poll()
     {
-        // "asks every time" or "never": reading would only bring up a question at every copy; the clipboard window explains it
-        if (!_s.SaveHistory || IsPaused || MacBoard.Access is 1 or 3) return;
+        if (_polling) return; // the last look isn't answered yet
+        _polling = true;
         try
         {
-            var types = MacBoard.Types();
-            // apps mark secrets (password managers) so clipboard managers skip them
-            if (MacBoard.IsSecret(types)) return;
-            if (_from != null && Ignored(_from)) return;
-            string source = _from?.Name;
-
-            if (MacBoard.HasFiles(types) && MacBoard.FilePaths() is { Count: > 0 } files) { AddText(ClipKind.Files, string.Join("\n", files), files, source); return; }
-            bool image = _s.KeepImages && MacBoard.HasImage(types);
-            if (MacBoard.HasText(types))
-            {
-                var t = MacBoard.Text();
-                // a picture copied in a browser also carries its address: then the picture is meant
-                if (!string.IsNullOrWhiteSpace(t) && !(image && IsLink(t))) { AddText(IsLink(t) ? ClipKind.Link : ClipKind.Text, t, null, source); return; }
-            }
-            if (image && MacBoard.Image() is { } data && Pix.Decode(data) is { } p) AddImage(p, source, data);
+            var before = LastApp;
+            if (MacNative.FrontApp() is { } a) LastApp = a;
+            int writes = _writes, n = await MacBoard.Ask(() => MacBoard.Count, -1);
+            if (n == -1 || n == _seen || writes != _writes) return;
+            _seen = n;
+            // the copy may be from the app that was in front a moment ago (copy, then ⌘Tab): an ignored one counts then too
+            _from = before != null && Ignored(before) ? before : LastApp;
+            OnClipboardChanged();
         }
         catch (Exception ex) { App.LogError(ex); }
+        finally { _polling = false; }
+    }
+
+    /// <summary>What was copied, read away from the screens.</summary>
+    sealed record Copied(ClipKind Kind, string Text, List<string> Files, Pix Image, byte[] File);
+
+    internal async void Capture()
+    {
+        if (!_s.SaveHistory || IsPaused || _from != null && Ignored(_from)) return;
+        try
+        {
+            string source = _from?.Name;
+            bool images = _s.KeepImages;
+            int writes = _writes;
+            var c = await MacBoard.Ask(() => Read(images), null, 30000);
+            if (c == null || writes != _writes || !_s.SaveHistory || IsPaused) return;
+            if (c.Kind == ClipKind.Image) AddImage(c.Image, source, c.File); else AddText(c.Kind, c.Text, c.Files, source);
+        }
+        catch (Exception ex) { App.LogError(ex); }
+    }
+
+    static Copied Read(bool images)
+    {
+        // "asks every time" or "never": reading would only bring up a question at every copy; the clipboard window explains it
+        if (MacBoard.Access is 1 or 3) return null;
+        var types = MacBoard.Types();
+        // apps mark secrets (password managers) so clipboard managers skip them
+        if (MacBoard.IsSecret(types)) return null;
+        if (MacBoard.HasFiles(types) && MacBoard.FilePaths() is { Count: > 0 } files) return new(ClipKind.Files, string.Join("\n", files), files, null, null);
+        bool image = images && MacBoard.HasImage(types);
+        if (MacBoard.HasText(types))
+        {
+            var t = MacBoard.Text();
+            // a picture copied in a browser also carries its address: then the picture is meant
+            if (!string.IsNullOrWhiteSpace(t) && !(image && IsLink(t))) return new(IsLink(t) ? ClipKind.Link : ClipKind.Text, t, null, null, null);
+        }
+        return image && MacBoard.Image() is { } data && Pix.Decode(data) is { } p ? new(ClipKind.Image, null, null, p, data) : null;
     }
 
     bool Ignored(AppInfo a) => _s.ExcludedApps.Any(n => string.Equals(TrimExe(n), a.Name, StringComparison.OrdinalIgnoreCase)
@@ -95,7 +116,7 @@ public sealed partial class ClipboardStore
     {
         try { return write(); }
         catch (Exception ex) { App.LogError(ex); return false; }
-        finally { _seen = MacBoard.Count; }
+        finally { _writes++; if (MacBoard.Count is var n && n != -1) _seen = n; }
     }
 
     /// <summary>Puts text on the clipboard without adding it to history twice.</summary>
