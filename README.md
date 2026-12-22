@@ -71,6 +71,18 @@ a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, an
    a small card with the release notes. *Update* downloads, verifies and installs it, then opens Toolbelt again.
    Only the version check request is sent; nothing else.
 
+## Toolbelt on a Mac
+
+- Download `Toolbelt-<version>-Mac-arm64.dmg` (Apple Silicon: M1 and later) or `Toolbelt-<version>-Mac-x64.dmg` (Intel) from the release page,
+  open it and drag Toolbelt to Applications. Needs macOS 14 or later.
+- Toolbelt has no paid Apple certificate yet, so macOS stops it the first time: choose **Done**, then
+  **System Settings → Privacy & Security → Open Anyway**. macOS may ask again after an update.
+- ⌃⌥Q opens and closes the dock with Clipboard, Scan, Shelf and Colour; it lives in the menu bar. The shortcut can be changed in its settings.
+- Two permissions, only if you want what they are for: **Accessibility** lets Toolbelt paste an item where you were, **Screen Recording** lets it read text,
+  codes and colours from the screen. Nothing leaves your Mac. After an update macOS may forget them: switch Toolbelt off and on again there.
+- Text is read by macOS itself (Vision), without an internet connection.
+- Settings: `~/Library/Application Support/Creaps/Toolbelt`. The Mac version is in `Mac/` (Avalonia, .NET 10); `Mac/package.sh` builds it on a Mac.
+
 ## Where settings are stored
 
 - Settings: `%APPDATA%\Creaps\Toolbelt\settings.json`
@@ -95,6 +107,7 @@ Or by hand: `dotnet build Toolbelt.csproj -c Release`.
 - Text reading uses the OCR engine built into Windows (`Windows.Media.Ocr`); which languages it reads depends on the
   languages installed in Windows.
 - The installer is the Creaps Installer.
+- Mac version: the .NET runtime, Avalonia, SkiaSharp and HarfBuzzSharp (MIT licence) and the font Inter (SIL Open Font License 1.1).
 
 ## License
 

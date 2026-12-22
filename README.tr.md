@@ -76,6 +76,18 @@ tarayıcı, dosyalar için bir raf ve renk seçici. Her yerden **Alt+Q**'ya bas,
    olarak açık) ve varsa yenilikleriyle birlikte küçük bir kartta sunar. *Güncelle* indirir, doğrular, kurar ve
    Toolbelt'i yeniden açar. Yalnızca sürüm sorgusu gönderilir; başka hiçbir şey gönderilmez.
 
+## Mac'te Toolbelt
+
+- Sürüm sayfasından `Toolbelt-<sürüm>-Mac-arm64.dmg` (Apple Silicon: M1 ve sonrası) ya da `Toolbelt-<sürüm>-Mac-x64.dmg` (Intel) dosyasını indir,
+  aç ve Toolbelt'i Uygulamalar'a sürükle. macOS 14 veya sonrası gerekir.
+- Toolbelt'in henüz ücretli Apple sertifikası yok, bu yüzden macOS ilk açılışta durdurur: **Bitti**'yi seç, sonra
+  **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç**. macOS güncellemeden sonra yeniden sorabilir.
+- ⌃⌥Q; Pano, Tara, Raf ve Renk araçlarının olduğu çubuğu açıp kapatır. Toolbelt menü çubuğunda durur, kısayol ayarlarından değişir.
+- İki izin var, yalnız işine yarayacaksa ver: **Erişilebilirlik**, seçtiğin öğeyi bulunduğun yere yapıştırır; **Ekran Kaydı**, ekrandaki yazıyı,
+  kodu ve rengi okur. Hiçbir şey Mac'inden çıkmaz. Güncellemeden sonra macOS bunları unutabilir: orada Toolbelt'i kapatıp yeniden aç.
+- Yazıyı macOS'in kendisi okur (Vision), internet gerekmez.
+- Ayarlar: `~/Library/Application Support/Creaps/Toolbelt`. Mac sürümü `Mac/` klasöründe (Avalonia, .NET 10); `Mac/package.sh` onu Mac'te paketler.
+
 ## Ayarlar nerede?
 
 - Ayarlar: `%APPDATA%\Creaps\Toolbelt\settings.json`
@@ -100,6 +112,7 @@ Ya da elle: `dotnet build Toolbelt.csproj -c Release`.
 - Yazı okuma, Windows'un kendi yazı tanıma motorunu (`Windows.Media.Ocr`) kullanır; hangi dilleri okuyacağı Windows'ta
   yüklü dillere bağlıdır.
 - Kurulum programı Creaps Installer'dır.
+- Mac sürümü: .NET çalışma ortamı, Avalonia, SkiaSharp ve HarfBuzzSharp (MIT lisansı) ile Inter yazı tipi (SIL Open Font License 1.1).
 
 ## Lisans
 
