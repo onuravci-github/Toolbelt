@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+#if !MAC
 using Microsoft.Win32;
+#endif
 
 namespace Toolbelt;
 
@@ -14,9 +16,31 @@ public sealed class Settings
 
     /// <summary>"" = follow Windows, "en", "tr".</summary>
     public string Language { get; set; } = "";
+#if MAC
+    /// <summary>
+    /// Global hotkey: modifiers (⌥=1, ⌃=2, ⇧=4, ⌘=8) and the Mac's own key code. A letter or digit is kept as itself too, because
+    /// it sits on another key in other keyboard layouts (Turkish F…). Default ⌃⌥Q.
+    /// </summary>
+    public uint HotkeyMods { get; set; } = 1 | 2;
+    public uint HotkeyKey { get; set; } = 12;
+    public string HotkeyLetter { get; set; } = "q";
+    /// <summary>macOS asks for a permission by itself only once; after that its settings page has to be opened.</summary>
+    public bool AskedScreen { get; set; }
+    public bool AskedPaste { get; set; }
+    /// <summary>"Open at login" was switched on once by itself, or the user has decided.</summary>
+    public bool LoginDefaultDone { get; set; }
+    /// <summary>What was allowed, and in which version: without an Apple certificate an update makes macOS forget it.</summary>
+    public string PermissionVersion { get; set; } = "";
+    public bool HadPaste { get; set; }
+    public bool HadScreen { get; set; }
+    public bool PermissionsLost { get; set; }
+    /// <summary>The version being installed; still newer at the next start = it didn't work.</summary>
+    public string Updating { get; set; } = "";
+#else
     /// <summary>Global hotkey: modifiers (MOD_ALT=1, MOD_CONTROL=2, MOD_SHIFT=4, MOD_WIN=8) and virtual key. Default Alt+Q.</summary>
     public uint HotkeyMods { get; set; } = 1;
     public uint HotkeyKey { get; set; } = 0x51;
+#endif
     public DockEdge Edge { get; set; } = DockEdge.Right;
     /// <summary>Position along the edge, 0..1 (0.5 = centred).</summary>
     public double EdgeOffset { get; set; } = 0.5;
@@ -89,6 +113,10 @@ public sealed class Settings
         catch (Exception ex) { App.LogError(ex); }
     }
 
+#if MAC
+    /// <summary>Open at login (a launch agent). Never touched while tests use CREAPS_DATA_DIR.</summary>
+    public static void ApplyStartup(bool on) { if (!AppPaths.IsOverride) LoginItem.Set(on); }
+#else
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     /// <summary>Writes or removes the HKCU Run value. Never touched while tests use CREAPS_DATA_DIR.</summary>
@@ -104,4 +132,5 @@ public sealed class Settings
         }
         catch (Exception ex) { App.LogError(ex); }
     }
+#endif
 }

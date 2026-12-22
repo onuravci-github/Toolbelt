@@ -3,6 +3,7 @@ namespace Toolbelt;
 /// <summary>
 /// App identity and data folders.
 /// Settings/data: %APPDATA%\Creaps\Toolbelt · cache: %LOCALAPPDATA%\Creaps\Toolbelt.
+/// On a Mac: ~/Library/Application Support/Creaps/Toolbelt · ~/Library/Caches/Creaps.Toolbelt.
 /// If CREAPS_DATA_DIR is set, everything goes there (for tests).
 /// </summary>
 public static class AppPaths
@@ -32,8 +33,14 @@ public static class AppPaths
         }
         else
         {
+#if MAC
+            var library = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library");
+            Data = Path.Combine(library, "Application Support", "Creaps", Name);
+            Cache = Path.Combine(library, "Caches", Id);
+#else
             Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Creaps", Name);
             Cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Creaps", Name);
+#endif
         }
     }
 

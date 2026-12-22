@@ -187,22 +187,8 @@ public sealed class PanelWindow : Window
     {
         double sc = mon.Scale;
         int pw = (int)Math.Round(Width * sc), ph = (int)Math.Round((ActualHeight > 0 ? ActualHeight : HeightHint > 0 ? HeightHint : MinHeight) * sc);
-        int pad = (int)Math.Round(Pad * sc), gap = (int)Math.Round(10 * sc);
-        var w = mon.Work;
-        int x, y;
-        switch (edge)
-        {
-            case DockEdge.Left:
-                x = rail.X + rail.Width + gap - pad; y = rail.Y + rail.Height / 2 - ph / 2; break;
-            case DockEdge.Bottom:
-                y = rail.Y - gap - ph + pad; x = rail.X + rail.Width / 2 - pw / 2; break;
-            default:
-                x = rail.X - gap - pw + pad; y = rail.Y + rail.Height / 2 - ph / 2; break;
-        }
-        if (!recenter && _anchorTop != int.MinValue)
-            y = edge == DockEdge.Bottom ? _anchorBottom - ph : _anchorTop;
-        x = Math.Clamp(x, w.X - pad, Math.Max(w.X - pad, w.X + w.Width - pw + pad));
-        y = Math.Clamp(y, w.Y - pad, Math.Max(w.Y - pad, w.Y + w.Height - ph + pad));
+        bool keep = !recenter && _anchorTop != int.MinValue;
+        var (x, y) = Placement.Panel(edge, rail, pw, ph, mon.Work, Pad, sc, keep ? _anchorTop : null, keep ? _anchorBottom : null);
         if (recenter || _anchorTop == int.MinValue) { _anchorTop = y; _anchorBottom = y + ph; }
         Native.MovePhysical(this, x, y);
         Topmost = true;

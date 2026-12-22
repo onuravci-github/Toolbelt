@@ -1,7 +1,4 @@
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using ZXing;
 using ZXing.Common;
 using ZXing.QrCode;
@@ -9,7 +6,7 @@ using ZXing.QrCode;
 namespace Toolbelt;
 
 /// <summary>QR / 2D code reading and QR creation (ZXing.Net, loaded only when first used).</summary>
-public static class QrService
+public static partial class QrService
 {
     public enum Kind { Text, Link, Wifi, Email, Phone, Contact }
 
@@ -46,15 +43,6 @@ public static class QrService
     }
 
     /// <summary>All codes found in the image (thread-safe; call from a worker thread).</summary>
-    public static List<Result> Decode(BitmapSource img)
-    {
-        var src = img.Format == PixelFormats.Bgra32 ? img : new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0);
-        int w = src.PixelWidth, h = src.PixelHeight;
-        var px = new byte[w * h * 4];
-        src.CopyPixels(px, w * 4, 0);
-        return Decode(px, w, h);
-    }
-
     public static List<Result> Decode(byte[] bgra, int w, int h)
     {
         var reader = new BarcodeReaderGeneric
@@ -96,8 +84,8 @@ public static class QrService
         return o;
     }
 
-    /// <summary>A crisp QR image of the text (each module a whole number of pixels).</summary>
-    public static BitmapSource Create(string text, int size = 360)
+    /// <summary>A crisp QR image of the text (each module a whole number of pixels), as 32-bit BGRA pixels.</summary>
+    public static (byte[] Pixels, int Width, int Height) CreatePixels(string text, int size = 360)
     {
         var writer = new ZXing.BarcodeWriterPixelData
         {
@@ -105,9 +93,7 @@ public static class QrService
             Options = new QrCodeEncodingOptions { Width = size, Height = size, Margin = 2, CharacterSet = "UTF-8", ErrorCorrection = ZXing.QrCode.Internal.ErrorCorrectionLevel.M, DisableECI = true },
         };
         var pd = writer.Write(text);
-        var bmp = BitmapSource.Create(pd.Width, pd.Height, 96, 96, PixelFormats.Bgra32, null, pd.Pixels, pd.Width * 4);
-        bmp.Freeze();
-        return bmp;
+        return (pd.Pixels, pd.Width, pd.Height);
     }
 
     public static string WifiPayload(string ssid, string password, string security)
@@ -118,37 +104,12 @@ public static class QrService
 }
 
 /// <summary>
-/// Text from an image with the OCR engine built into Windows (offline).
-/// Each Windows OCR language is a separate recognizer: the English one drops ç ğ ı İ ö ş ü, so Turkish text needs the
-/// Turkish recognizer. It is chosen whenever Turkish is wanted (Turkish UI, or Turkish among the Windows languages) and
-/// installed; if it is missing, the Scan tool offers to install Windows' Turkish OCR pack.
+/// Text from an image with the text recognition built into the system (offline). The engines are in Recognize.Windows.cs
+/// (Windows OCR) and Mac\MacOcr.cs (Apple Vision); choosing the language and putting the words in order is shared.
 /// </summary>
-public static class OcrService
+public static partial class OcrService
 {
-    /// <summary>Windows' optional feature with the Turkish recognizer.</summary>
-    public const string TurkishCapability = "Language.OCR~~~tr-TR~0.0.1.0";
-
-    /// <summary>The installed recognizer languages, as language tags ("tr", "en-US"…).</summary>
-    public static List<string> Installed()
-    {
-        try { return Windows.Media.Ocr.OcrEngine.AvailableRecognizerLanguages.Select(l => l.LanguageTag).ToList(); }
-        catch { return new(); }
-    }
-
     static bool IsTurkish(string tag) => tag != null && (tag.Equals("tr", StringComparison.OrdinalIgnoreCase) || tag.StartsWith("tr-", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Turkish text is likely: Toolbelt speaks Turkish, or Turkish is one of the user's Windows languages.</summary>
-    public static bool WantsTurkish()
-    {
-        if (Loc.IsTr) return true;
-        try { return Windows.System.UserProfile.GlobalizationPreferences.Languages.Any(IsTurkish); }
-        catch { return false; }
-    }
-
-    /// <summary>Turkish is wanted but Windows has no Turkish recognizer.</summary>
-    public static bool TurkishMissing() => PreviewTurkishMissing || WantsTurkish() && !Installed().Any(IsTurkish);
-    /// <summary>Tests only: shows the Turkish-pack note, to check its design.</summary>
-    internal static bool PreviewTurkishMissing { get; set; }
 
     /// <summary>
     /// The recognizer to use: the one picked in settings (if still installed), else Turkish when wanted and installed,
@@ -162,61 +123,6 @@ public static class OcrService
             if (m != null) return m;
         }
         return wantTurkish ? installed.FirstOrDefault(IsTurkish) : null;
-    }
-
-    static Windows.Media.Ocr.OcrEngine Engine(string language)
-    {
-        var tag = language ?? Choose(App.Current?.S?.OcrLanguage, WantsTurkish(), Installed());
-        Windows.Media.Ocr.OcrEngine engine = null;
-        if (tag != null) { try { engine = Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(tag)); } catch { } }
-        return engine
-            ?? Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages()
-            ?? Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
-    }
-
-    /// <summary>
-    /// Installs Windows' Turkish OCR pack: PowerShell Add-WindowsCapability, elevated (UAC), hidden. Blocking (a minute or
-    /// more while Windows downloads it): call it on a worker thread. 0 = installed, 1 = failed, 2 = the UAC prompt was declined.
-    /// </summary>
-    public static int InstallTurkish()
-    {
-        var ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        var cmd = $"try {{ Add-WindowsCapability -Online -Name '{TurkishCapability}' -ErrorAction Stop | Out-Null; exit 0 }} catch {{ exit 1 }}";
-        var psi = new System.Diagnostics.ProcessStartInfo(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"{cmd}\"")
-        {
-            UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-        };
-        try
-        {
-            using var p = System.Diagnostics.Process.Start(psi);
-            if (p == null) return 1;
-            p.WaitForExit();
-            if (p.ExitCode != 0) App.LogError(new Exception($"Turkish OCR pack: Add-WindowsCapability exit code {p.ExitCode}"));
-            return p.ExitCode == 0 ? 0 : 1;
-        }
-        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { return 2; } // ERROR_CANCELLED
-        catch (Exception ex) { App.LogError(ex); return 1; }
-    }
-
-    /// <summary>Reads the text. <paramref name="language"/>: a recognizer tag, or null for the automatic choice.</summary>
-    public static async Task<string> Read(BitmapSource img, string language = null)
-    {
-        var engine = Engine(language);
-        if (engine == null) return null;
-        // small crops read much better when enlarged
-        BitmapSource src = img;
-        int max = (int)Windows.Media.Ocr.OcrEngine.MaxImageDimension;
-        double k = Math.Max(img.PixelWidth, img.PixelHeight) < 1400 ? 2 : 1;
-        k = Math.Min(k, max / (double)Math.Max(img.PixelWidth, img.PixelHeight));
-        if (Math.Abs(k - 1) > 0.01) { var t = new TransformedBitmap(img, new ScaleTransform(k, k)); t.Freeze(); src = t; }
-        var conv = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
-        int w = conv.PixelWidth, h = conv.PixelHeight;
-        var px = new byte[w * h * 4];
-        conv.CopyPixels(px, w * 4, 0);
-        using var sb = Windows.Graphics.Imaging.SoftwareBitmap.CreateCopyFromBuffer(px.AsBuffer(), Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, w, h, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied);
-        var res = await engine.RecognizeAsync(sb);
-        if (res == null || res.Lines.Count == 0) return "";
-        return Arrange(res.Lines.SelectMany(l => l.Words).Select(w => (w.Text, w.BoundingRect.X, w.BoundingRect.Y, w.BoundingRect.Width, w.BoundingRect.Height)));
     }
 
     /// <summary>

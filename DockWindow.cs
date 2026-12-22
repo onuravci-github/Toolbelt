@@ -161,19 +161,7 @@ public sealed class DockWindow : Window
         var w = mon.Work;
         double sc = Scale();
         int pw = (int)Math.Round(ActualWidth * sc), ph = (int)Math.Round(ActualHeight * sc);
-        int gap = (int)Math.Round((6 - Margin0) * sc); // rail 6 DIP from the edge
-        double t = Math.Clamp(_s.EdgeOffset, 0, 1);
-        int x, y;
-        switch (_s.Edge)
-        {
-            case DockEdge.Left:
-                x = w.X + gap; y = w.Y + (int)((w.Height - ph) * t); break;
-            case DockEdge.Bottom:
-                y = w.Y + w.Height - ph - gap; x = w.X + (int)((w.Width - pw) * t); break;
-            default:
-                x = w.X + w.Width - pw - gap; y = w.Y + (int)((w.Height - ph) * t); break;
-        }
-        y = Math.Clamp(y, w.Y - (int)(Margin0 * sc), w.Y + w.Height - ph + (int)(Margin0 * sc));
+        var (x, y) = Placement.Dock(_s.Edge, _s.EdgeOffset, w, pw, ph, Margin0, sc);
         Native.MovePhysical(this, x, y);
     }
 
@@ -238,13 +226,9 @@ public sealed class DockWindow : Window
         int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
         var mon = Native.MonitorAt(cx, cy);
         var w = mon.Work;
-        double dl = cx - w.X, dr = w.X + w.Width - cx, db = w.Y + w.Height - cy;
-        var edge = dl < dr ? DockEdge.Left : DockEdge.Right;
-        if (db < Math.Min(dl, dr)) edge = DockEdge.Bottom;
+        var (edge, offset) = Placement.Snap(r, w);
         _s.AnchorX = w.X + w.Width / 2; _s.AnchorY = w.Y + w.Height / 2;
-        _s.EdgeOffset = edge == DockEdge.Bottom
-            ? Math.Clamp((r.X - w.X) / (double)Math.Max(1, w.Width - r.Width), 0, 1)
-            : Math.Clamp((r.Y - w.Y) / (double)Math.Max(1, w.Height - r.Height), 0, 1);
+        _s.EdgeOffset = offset;
         bool rebuilt = edge != _s.Edge;
         _s.Edge = edge;
         if (rebuilt) Build();

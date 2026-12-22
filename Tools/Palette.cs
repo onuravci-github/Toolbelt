@@ -1,5 +1,9 @@
+#if MAC
+using Avalonia.Media;
+#else
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+#endif
 
 namespace Toolbelt;
 
@@ -11,6 +15,7 @@ public static class Palette
 {
     public readonly record struct Swatch(Color Color, double Share);
 
+#if !MAC
     public static List<Swatch> Extract(BitmapSource img, int count = 10)
     {
         var src = img.Format == PixelFormats.Bgra32 ? img : new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0);
@@ -19,6 +24,7 @@ public static class Palette
         src.CopyPixels(px, w * 4, 0);
         return Extract(px, w, h, count);
     }
+#endif
 
     public static List<Swatch> Extract(byte[] bgra, int w, int h, int count = 10)
     {

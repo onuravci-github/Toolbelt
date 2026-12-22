@@ -1,0 +1,58 @@
+# Builds the Mac version on real Macs, tests it there and keeps the packages. Started by hand (or by pushing the mac branch).
+# The Intel Mac does the whole job and packs both kinds; mac-arm.yml repeats the tests on Apple Silicon when a machine is free.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet build Mac/Toolbelt.Mac.csproj -c Release -p:SelfTest=true -o test-app -nologo -warnaserror
+      # history, privacy, QR, colours, and the Mac's own calls (private clipboard; the runner's screen, if it is allowed)
+      - name: Self-tests in both languages
+        run: |
+          for l in en tr; do CREAPS_LANG=$l CREAPS_DATA_DIR=$RUNNER_TEMP/self-$l TOOLBELT_TEST_SCREEN=1 ./test-app/Toolbelt --selftest; done
+      - name: Pictures of every screen
+        if: always()
+        run: |
+          for l in en tr; do CREAPS_LANG=$l CREAPS_DATA_DIR=$RUNNER_TEMP/shots-$l ./test-app/Toolbelt --shots=$RUNNER_TEMP/pictures/$l; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.os }}", path: "${{ runner.temp }}/pictures" }
+  package:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: bash Mac/package.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with: { name: Toolbelt-Mac, path: "${{ runner.temp }}/out" }
+      - name: The packed app opens, stays open and answers when opened again
+        run: |
+          arch=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)
+          mkdir -p ~/Applications "$RUNNER_TEMP/x" && ditto -x -k "$RUNNER_TEMP"/out/Toolbelt-*-$arch.zip ~/Applications
+          open ~/Applications/Toolbelt.app && sleep 15
+          screencapture -x "$RUNNER_TEMP/x/1-dock.png" || true
+          ~/Applications/Toolbelt.app/Contents/MacOS/Toolbelt && sleep 5
+          test "$(pgrep -f Toolbelt.app/Contents/MacOS/Toolbelt | wc -l)" -eq 1
+          screencapture -x "$RUNNER_TEMP/x/2-again.png" || true
+          log=~/Library/Application\ Support/Creaps/Toolbelt/error.log
+          if [ -f "$log" ]; then cp "$log" "$RUNNER_TEMP/x/"; cat "$log"; fi
+          ps -o rss=,command= -p "$(pgrep -f Toolbelt.app/Contents/MacOS/Toolbelt | head -1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: desktop, path: "${{ runner.temp }}/x" }

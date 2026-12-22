@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>Creaps.Toolbelt</string>
+  <key>CFBundleName</key><string>Toolbelt</string>
+  <key>CFBundleDisplayName</key><string>Toolbelt</string>
+  <key>CFBundleExecutable</key><string>Toolbelt</string>
+  <key>CFBundleIconFile</key><string>Toolbelt</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <!-- lives in the menu bar: no Dock icon -->
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Onur AVCI</string>
+  <!-- macOS asks when a file from these places is on the shelf; the Turkish texts are in tr.lproj -->
+  <key>NSDesktopFolderUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>
+</dict></plist>

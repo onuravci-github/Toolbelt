@@ -86,7 +86,7 @@ public static class Native
 
     public static Monitor PrimaryMonitor() => Describe(MonitorFromPoint(new POINT { X = 0, Y = 0 }, 1));
 
-    public static bool Contains(Int32Rect r, int x, int y) => x >= r.X && y >= r.Y && x < r.X + r.Width && y < r.Y + r.Height;
+    public static bool Contains(Int32Rect r, int x, int y) => Placement.Contains(r, x, y);
 
     public static (int X, int Y) CursorPos() { GetCursorPos(out var p); return (p.X, p.Y); }
 

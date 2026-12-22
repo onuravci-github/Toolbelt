@@ -1,0 +1,52 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Toolbelt.App" RequestedThemeVariant="Dark" Name="Toolbelt">
+  <Application.Resources>
+    <!-- the same palette as the Windows version (App.xaml) -->
+    <SolidColorBrush x:Key="Bg0" Color="#0D0E1A"/>
+    <SolidColorBrush x:Key="Bg1" Color="#141528"/>
+    <SolidColorBrush x:Key="Card" Color="#1B1C33"/>
+    <SolidColorBrush x:Key="CardHover" Color="#232543"/>
+    <SolidColorBrush x:Key="CardPress" Color="#2B2D52"/>
+    <SolidColorBrush x:Key="Line" Color="#272944"/>
+    <SolidColorBrush x:Key="Line2" Color="#35385C"/>
+    <SolidColorBrush x:Key="Text" Color="#EEEDFB"/>
+    <SolidColorBrush x:Key="TextDim" Color="#9E9DC2"/>
+    <SolidColorBrush x:Key="TextFaint" Color="#686A8E"/>
+    <SolidColorBrush x:Key="Accent" Color="#8B6CFF"/>
+    <SolidColorBrush x:Key="AccentHi" Color="#A48BFF"/>
+    <SolidColorBrush x:Key="Lavender" Color="#C9BBFF"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#2A2456"/>
+    <SolidColorBrush x:Key="Danger" Color="#FF5C7A"/>
+    <SolidColorBrush x:Key="Ok" Color="#3DDC97"/>
+    <LinearGradientBrush x:Key="PanelBg" StartPoint="0%,0%" EndPoint="60%,100%"><GradientStop Color="#191A31" Offset="0"/><GradientStop Color="#111223" Offset="1"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="AccentGrad" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Color="#A383FF" Offset="0"/><GradientStop Color="#6D55F0" Offset="1"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="BorderGrad" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#3E4070" Offset="0"/><GradientStop Color="#23243F" Offset="1"/></LinearGradientBrush>
+    <!-- menus -->
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#1C1D36"/>
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#35385C"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#2A2456"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#2B2D52"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#EEEDFB"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#FFFFFF"/>
+    <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes><ColorPaletteResources x:Key="Dark" Accent="#8B6CFF" RegionColor="#0D0E1A"/></FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+    <Style Selector="ToolTip"><Setter Property="Background" Value="#22243F"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="{StaticResource Line2}"/><Setter Property="MaxWidth" Value="420"/><Setter Property="FontSize" Value="12"/><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="9,5"/></Style>
+
+    <!-- the frame is drawn around the text box by Ui.Input -->
+    <Style Selector="TextBox"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="CaretBrush" Value="{StaticResource Lavender}"/><Setter Property="SelectionBrush" Value="{StaticResource Accent}"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="TextBox /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
+    <Style Selector="TextBox:focus"><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+
+    <Style Selector="MenuItem"><Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="0"/></Style>
+  </Application.Styles>
+</Application>

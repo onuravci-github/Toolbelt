@@ -1,13 +1,13 @@
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+#if MAC
+using Avalonia.Threading;
+#else
+using System.Windows.Threading;
+#endif
 
 namespace Toolbelt;
 
@@ -37,10 +37,11 @@ public enum Retention { Session, Day, Week, Month, Forever }
 public enum SensitiveMode { Off, ExpireSoon, DontSave }
 
 /// <summary>
-/// Clipboard history: listens through <see cref="TrayIcon.ClipboardChanged"/>, keeps the list in memory
-/// (text only; images stay on disk as PNG + a small JPEG thumbnail) and in clipboard\history.json.
+/// Clipboard history: keeps the list in memory (text only; images stay on disk as PNG + a small JPEG thumbnail) and in
+/// clipboard\history.json. This file is shared by the Windows and the Mac app; reading and writing the system clipboard
+/// and the image files is in ClipboardStore.Windows.cs and Mac\ClipboardStore.Mac.cs.
 /// </summary>
-public sealed class ClipboardStore
+public sealed partial class ClipboardStore
 {
     public static string Dir => Path.Combine(AppPaths.Data, "clipboard");
     public static string ImageDir => Path.Combine(Dir, "img");
@@ -52,9 +53,8 @@ public sealed class ClipboardStore
     public event Action<ClipItem> ImageAdded;
 
     readonly Settings _s;
-    DateTime _ignoreUntil;
     string _lastSelfHash;
-    System.Windows.Threading.DispatcherTimer _debounce, _tick;
+    DispatcherTimer _debounce, _tick;
     public DateTime PausedUntil { get; private set; }
     public bool IsPaused => DateTime.Now < PausedUntil;
 
@@ -66,7 +66,7 @@ public sealed class ClipboardStore
         Load();
         if (_s.Retention == Retention.Session) PurgeUnpinned(save: true); // left over from a session that did not end cleanly
         ApplyRetention();
-        _tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _tick.Tick += (_, _) => ApplyRetention();
         _tick.Start();
     }
@@ -103,7 +103,7 @@ public sealed class ClipboardStore
     {
         if (_debounce == null)
         {
-            _debounce = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             _debounce.Tick += (_, _) => { _debounce.Stop(); Capture(); };
         }
         _debounce.Stop();
@@ -112,76 +112,7 @@ public sealed class ClipboardStore
 
     public void Pause(TimeSpan d) { PausedUntil = d == TimeSpan.Zero ? DateTime.MinValue : DateTime.Now + d; Changed?.Invoke(); }
 
-    void Capture()
-    {
-        if (!_s.SaveHistory || IsPaused || DateTime.Now < _ignoreUntil) return;
-        IDataObject data = null;
-        for (int i = 0; i < 4 && data == null; i++)
-        {
-            try { data = Clipboard.GetDataObject(); }
-            catch { Thread.Sleep(40); }
-        }
-        if (data == null) return;
-        try
-        {
-            // apps mark secrets (password managers) so clipboard managers skip them
-            var fmts = data.GetFormats(false);
-            if (fmts.Contains("ExcludeClipboardContentFromMonitorProcessing") || fmts.Contains("Clipboard Viewer Ignore")) return;
-            if (fmts.Contains("CanIncludeInClipboardHistory") && data.GetData("CanIncludeInClipboardHistory") is MemoryStream ms
-                && ms.Length >= 4 && BitConverter.ToInt32(ms.ToArray(), 0) == 0) return;
-
-            string source = OwnerProcess();
-            if (source != null && _s.ExcludedApps.Any(a => string.Equals(TrimExe(a), source, StringComparison.OrdinalIgnoreCase))) return;
-
-            if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-            {
-                AddText(ClipKind.Files, string.Join("\n", files), files.ToList(), source);
-                return;
-            }
-            if (data.GetDataPresent(DataFormats.UnicodeText))
-            {
-                var t = data.GetData(DataFormats.UnicodeText) as string;
-                if (!string.IsNullOrWhiteSpace(t)) AddText(IsLink(t) ? ClipKind.Link : ClipKind.Text, t, null, source);
-                return;
-            }
-            if (_s.KeepImages)
-            {
-                var img = ReadImage(data);
-                if (img != null) AddImage(img, source);
-            }
-        }
-        catch (Exception ex) { App.LogError(ex); }
-    }
-
     static string TrimExe(string a) { a = a.Trim(); return a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a; }
-
-    static string OwnerProcess()
-    {
-        try
-        {
-            var h = GetClipboardOwner();
-            if (h == IntPtr.Zero) return null;
-            GetWindowThreadProcessId(h, out uint pid);
-            using var p = Process.GetProcessById((int)pid);
-            return p.ProcessName;
-        }
-        catch { return null; }
-    }
-
-    static BitmapSource ReadImage(IDataObject data)
-    {
-        // "PNG" keeps transparency; the DIB path (GetImage) is the fallback
-        try
-        {
-            if (data.GetDataPresent("PNG") && data.GetData("PNG") is MemoryStream png)
-            {
-                var dec = BitmapDecoder.Create(png, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                var f = dec.Frames[0]; f.Freeze(); return f;
-            }
-        }
-        catch { }
-        try { var b = Clipboard.GetImage(); b?.Freeze(); return b; } catch { return null; }
-    }
 
     public static bool IsLink(string t)
     {
@@ -215,13 +146,10 @@ public sealed class ClipboardStore
         Changed?.Invoke();
     }
 
-    internal void AddImage(BitmapSource img, string source)
+    /// <summary>Adds an image given as 32-bit BGRA pixels.</summary>
+    internal void AddImage(byte[] px, int width, int height, string source)
     {
-        if (img.PixelWidth < 2 || img.PixelHeight < 2) return;
-        var conv = img.Format == PixelFormats.Bgra32 || img.Format == PixelFormats.Pbgra32 ? img : new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0);
-        int stride = conv.PixelWidth * 4;
-        var px = new byte[stride * conv.PixelHeight];
-        conv.CopyPixels(px, stride, 0);
+        if (width < 2 || height < 2) return;
         var hash = "i:" + Sha(px);
         if (hash == _lastSelfHash) { _lastSelfHash = null; return; }
         var old = Items.FirstOrDefault(i => i.Hash == hash);
@@ -231,14 +159,11 @@ public sealed class ClipboardStore
             Save(); Changed?.Invoke();
             return;
         }
-        var item = new ClipItem { Kind = ClipKind.Image, Width = conv.PixelWidth, Height = conv.PixelHeight, Hash = hash, Source = source };
+        var item = new ClipItem { Kind = ClipKind.Image, Width = width, Height = height, Hash = hash, Source = source };
         try
         {
             Directory.CreateDirectory(ImageDir);
-            var full = BitmapSource.Create(conv.PixelWidth, conv.PixelHeight, 96, 96, conv.Format, null, px, stride);
-            full.Freeze();
-            SavePng(full, item.ImagePath);
-            SaveThumb(full, item.ThumbPath);
+            SaveImageFiles(px, width, height, item);
         }
         catch (Exception ex) { App.LogError(ex); return; }
         Items.Insert(0, item);
@@ -246,33 +171,6 @@ public sealed class ClipboardStore
         Save();
         Changed?.Invoke();
         ImageAdded?.Invoke(item);
-    }
-
-    static void SavePng(BitmapSource b, string path)
-    {
-        var enc = new PngBitmapEncoder();
-        enc.Frames.Add(BitmapFrame.Create(b));
-        using var fs = File.Create(path);
-        enc.Save(fs);
-    }
-
-    static void SaveThumb(BitmapSource b, string path)
-    {
-        double s = Math.Min(1.0, 400.0 / Math.Max(b.PixelWidth, b.PixelHeight * 1.6));
-        BitmapSource t = s < 1 ? new TransformedBitmap(b, new ScaleTransform(s, s)) : b;
-        // flatten transparency onto the card colour so the JPEG looks right
-        var dv = new DrawingVisual();
-        using (var dc = dv.RenderOpen())
-        {
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1B, 0x1C, 0x33)), null, new Rect(0, 0, t.PixelWidth, t.PixelHeight));
-            dc.DrawImage(t, new Rect(0, 0, t.PixelWidth, t.PixelHeight));
-        }
-        var rt = new RenderTargetBitmap(Math.Max(1, t.PixelWidth), Math.Max(1, t.PixelHeight), 96, 96, PixelFormats.Pbgra32);
-        rt.Render(dv);
-        var enc = new JpegBitmapEncoder { QualityLevel = 86 };
-        enc.Frames.Add(BitmapFrame.Create(rt));
-        using var fs = File.Create(path);
-        enc.Save(fs);
     }
 
     static string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b))[..24];
@@ -358,33 +256,7 @@ public sealed class ClipboardStore
     {
         try
         {
-            _ignoreUntil = DateTime.Now.AddMilliseconds(400);
-            switch (it.Kind)
-            {
-                case ClipKind.Image:
-                    var bmp = LoadFull(it);
-                    if (bmp == null) return false;
-                    var dobj = new DataObject();
-                    dobj.SetImage(bmp);
-                    using (var ms = new MemoryStream())
-                    {
-                        var enc = new PngBitmapEncoder();
-                        enc.Frames.Add(BitmapFrame.Create(bmp));
-                        enc.Save(ms);
-                        dobj.SetData("PNG", new MemoryStream(ms.ToArray()));
-                    }
-                    Clipboard.SetDataObject(dobj, true);
-                    break;
-                case ClipKind.Files:
-                    var col = new System.Collections.Specialized.StringCollection();
-                    col.AddRange(it.Files.Where(File.Exists).Concat(it.Files.Where(Directory.Exists)).Distinct().ToArray());
-                    if (col.Count == 0) { Clipboard.SetText(it.Text); break; }
-                    Clipboard.SetFileDropList(col);
-                    break;
-                default:
-                    Clipboard.SetText(it.Text);
-                    break;
-            }
+            if (!WriteToClipboard(it)) return false;
             // move to the top
             Items.Remove(it);
             it.Time = DateTime.Now;
@@ -396,36 +268,11 @@ public sealed class ClipboardStore
         catch (Exception ex) { App.LogError(ex); return false; }
     }
 
-    /// <summary>Puts text on the clipboard without adding it to history twice.</summary>
-    public void SetTextQuiet(string text)
+    /// <summary>Adds text to the history without touching the clipboard (unless the history is off or paused).</summary>
+    public void AddExternal(string text)
     {
-        _ignoreUntil = DateTime.Now.AddMilliseconds(400);
-        try { Clipboard.SetText(text); } catch (Exception ex) { App.LogError(ex); }
+        if (_s.SaveHistory && !IsPaused) AddText(IsLink(text) ? ClipKind.Link : ClipKind.Text, text, null, AppPaths.Name);
     }
-
-    /// <summary>Puts an image on the clipboard without adding it to history or triggering the QR check.</summary>
-    public void SetImageQuiet(BitmapSource b)
-    {
-        _ignoreUntil = DateTime.Now.AddMilliseconds(600);
-        try { Clipboard.SetImage(b); } catch (Exception ex) { App.LogError(ex); }
-    }
-
-    /// <summary>Adds text to the history without touching the clipboard.</summary>
-    public void AddExternal(string text) => AddText(IsLink(text) ? ClipKind.Link : ClipKind.Text, text, null, AppPaths.Name);
-
-    public static BitmapSource LoadFull(ClipItem it)
-    {
-        try
-        {
-            using var fs = File.OpenRead(it.ImagePath);
-            var d = BitmapDecoder.Create(fs, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            var f = d.Frames[0]; f.Freeze(); return f;
-        }
-        catch { return null; }
-    }
-
-    [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 }
 
 /// <summary>Spots text that should not stay in history: card numbers, IBANs and password-like tokens.</summary>

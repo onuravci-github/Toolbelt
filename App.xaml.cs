@@ -322,14 +322,7 @@ public partial class App : Application
     Int32Rect DropStrip(out Native.Monitor mon)
     {
         mon = Dock.IsVisible ? Native.MonitorOf(new WindowInteropHelper(Dock).Handle) : Dock.CurrentMonitor();
-        var w = mon.Work;
-        int depth = (int)(140 * mon.Scale);
-        return S.Edge switch
-        {
-            DockEdge.Left => new Int32Rect(w.X, w.Y, depth, w.Height),
-            DockEdge.Bottom => new Int32Rect(w.X, w.Y + w.Height - depth, w.Width, depth),
-            _ => new Int32Rect(w.X + w.Width - depth, w.Y, depth, w.Height),
-        };
+        return Placement.DropStrip(S.Edge, mon.Work, mon.Scale);
     }
 
     void UpdateDropZone() { if (_watch != null) _watch.Zone = DropStrip(out _); }
