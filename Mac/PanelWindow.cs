@@ -40,7 +40,7 @@ public abstract class ToolView
     /// <summary>The paths of dragged files.</summary>
     public static List<string> DroppedFiles(IDataTransfer d)
     {
-        try { return d.TryGetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrEmpty(p)).ToList() ?? new(); }
+        try { return d.TryGetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrEmpty(p)).Select(Files.Clean).ToList() ?? new(); }
         catch (Exception e) { App.LogError(e); return new(); }
     }
     public static bool HasFiles(IDataTransfer d) => d.Contains(DataFormat.File);

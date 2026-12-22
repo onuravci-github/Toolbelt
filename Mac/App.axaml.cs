@@ -115,6 +115,7 @@ public partial class App : Application
         // clicks elsewhere never put the dock away: only the shortcut (or Esc on the dock) does
         Dock.Deactivated += (_, _) => { Dock.Disarm(); CheckClickedAway(); };
         if (!S.ShelfKeep) S.Shelf.Clear();
+        else S.Shelf = S.Shelf.Select(Files.Clean).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Dock.SetBadge("shelf", S.Shelf.Count);
         Dock.Screens.Changed += (_, _) => Dispatcher.UIThread.Post(() => { if (Dock.IsVisible) Dock.Place(); PlacePanel(recenter: true); UpdateDropZone(); });
         UpdateDropZone();
@@ -382,7 +383,7 @@ public partial class App : Application
     public void AddToShelf(IEnumerable<string> paths)
     {
         int added = 0;
-        foreach (var p in paths) if (!S.Shelf.Contains(p, StringComparer.OrdinalIgnoreCase)) { S.Shelf.Add(p); added++; }
+        foreach (var p in paths.Select(Files.Clean)) if (!S.Shelf.Contains(p, StringComparer.OrdinalIgnoreCase)) { S.Shelf.Add(p); added++; }
         if (added == 0) return;
         SaveShelf();
         Dock.Flash("shelf");

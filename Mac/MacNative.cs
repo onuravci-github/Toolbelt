@@ -83,7 +83,7 @@ public static partial class MacNative
     static AppInfo Info(IntPtr app)
     {
         if (app == IntPtr.Zero) return null;
-        return new AppInfo(ObjC.Int(app, ObjC.Sel("processIdentifier")), ObjC.Text(ObjC.Call(app, "localizedName")), ObjC.Text(ObjC.Call(ObjC.Call(app, "bundleURL"), "path")));
+        return new AppInfo(ObjC.Int(app, ObjC.Sel("processIdentifier")), Files.Composed(ObjC.Text(ObjC.Call(app, "localizedName"))), Files.Composed(ObjC.Text(ObjC.Call(ObjC.Call(app, "bundleURL"), "path"))?.TrimEnd('/')));
     }
 
     /// <summary>The app the user works in: the front one, or (while Toolbelt has the focus) the one that still owns the menu bar.</summary>

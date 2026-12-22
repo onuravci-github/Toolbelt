@@ -91,7 +91,7 @@ public static class MacBoard
             var s = ObjC.Call(item, "stringForType:", ObjC.Str(FileUrl));
             if (s == IntPtr.Zero) continue;
             var p = ObjC.Text(ObjC.Call(ObjC.Call(ObjC.Call("NSURL", "URLWithString:", s), "filePathURL"), "path"));
-            if (!string.IsNullOrEmpty(p)) l.Add(p);
+            if (!string.IsNullOrEmpty(p)) l.Add(Files.Clean(p));
         }
         return l;
     }, new());

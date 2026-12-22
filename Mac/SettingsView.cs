@@ -215,7 +215,7 @@ public sealed class SettingsView : ToolView
         {
             var type = new FilePickerFileType(Loc.T("settings.clip.exclude.programs")) { AppleUniformTypeIdentifiers = new[] { "com.apple.application-bundle" }, Patterns = new[] { "*.app" } };
             var p = await Panel.Ask(() => Files.PickFile(Panel, Loc.T("settings.clip.exclude.add"), type, "/Applications"));
-            if (p != null && !Panel.IsClosed) AddExcluded(Path.GetFileNameWithoutExtension(p.TrimEnd('/')), p.TrimEnd('/'));
+            if (p != null && !Panel.IsClosed) AddExcluded(Path.GetFileNameWithoutExtension(p), p);
         }).Show(target);
     }
 
