@@ -25,6 +25,9 @@ static class MacTests
     static int _fail, _ok;
     static void Check(string name, bool ok, object info = null) { if (ok) _ok++; else _fail++; Console.WriteLine((ok ? "PASS  " : "FAIL  ") + name + (info == null ? "" : "  [" + info + "]")); }
 
+    /// <summary>Said before a group of system calls: if one ends the process, the log shows which.</summary>
+    static void Step(string s) { Console.WriteLine("----  " + s); Console.Out.Flush(); }
+
     public static bool TryRun(string[] args, out int code)
     {
         code = 0;
@@ -34,7 +37,9 @@ static class MacTests
         if (!AppPaths.IsOverride) { Console.WriteLine("Set CREAPS_DATA_DIR to a test folder first."); code = 2; return true; }
         if (Directory.Exists(AppPaths.Data) && Directory.EnumerateFileSystemEntries(AppPaths.Data).Any(f => Path.GetFileName(f) != "error.log")) { Console.WriteLine("The test folder must be empty: " + AppPaths.Data); code = 2; return true; }
         Directory.CreateDirectory(AppPaths.Data);
-        MacBoard.UsePrivate();
+        MacNative.Quiet = shots != null;
+        Step("private pasteboard"); MacBoard.UsePrivate();
+        Step("Avalonia without a screen");
         AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
         try { if (shots == null) Logic(); else Shots(shots); }
         catch (Exception x) { Check("no exception", false, x); }
@@ -146,9 +151,9 @@ static class MacTests
         Check("photos are turned upright", new[] { "3:123456", "3:321654", "3:654321", "3:456123", "2:142536", "2:415263", "2:635241", "2:362514" }.Select((x, i) => Order(i + 1) == x).All(x => x), string.Join(" ", Enumerable.Range(1, 8).Select(Order)));
         var crop = im.Crop(60, 30, 50, 50); Check("crop stays inside", crop.Width == 4 && crop.Height == 10 && crop.Bgra[0] == im.Bgra[(30 * 64 + 60) * 4]);
 
-        Store(s);
-        Clipboard(s);
-        Places();
+        Step("history"); Store(s);
+        Step("pasteboard"); Clipboard(s);
+        Step("places"); Places();
 
         Check("words in reading order", OcrService.Arrange(new[] { ("1.", 10.0, 0.0, 12.0, 14.0), ("2.", 10.0, 30.0, 12.0, 14.0), ("README", 40.0, 1.0, 60.0, 14.0), ("file", 104.0, 0.0, 30.0, 14.0), ("docs", 40.0, 31.0, 40.0, 14.0) }) == "1. README file\n2. docs");
         Check("Turkish is read first when wanted", OcrService.Choose("", true, new[] { "en-US", "tr-TR" }) == "tr-TR" && OcrService.Choose("", false, new[] { "en-US", "tr-TR" }) == null && OcrService.Choose("", true, new[] { "en-US" }) == null && OcrService.Choose("en-US", true, new[] { "en-US", "tr-TR" }) == "en-US");
@@ -226,19 +231,19 @@ static class MacTests
     /// <summary>The system calls, on a real Mac only.</summary>
     static void Native()
     {
-        Check("Mac: screens", MacNative.Languages().Count > 0, string.Join(",", MacNative.Languages())); Check("Mac: pointer", MacNative.CursorPos() is var c && c.X > -20000, c);
-        Check("Mac: the letter Q has a key", Keys.Find("q", 99) != 99 && Keys.Letter((ushort)Keys.Find("q", 99)) == "q", Keys.Find("q", 99)); Check("Mac: helper starts in its own session", Helper()); Check("Mac: folder rights", MacNative.CanWrite(AppPaths.Data) && !MacNative.CanWrite("/System"));
-        Console.WriteLine($"      permissions here: paste {MacNative.CanPaste}, screen {MacNative.CanSeeScreen}, clipboard {MacBoard.Access}; front app {MacNative.FrontApp()}");
-        Check("Mac: running apps", MacNative.RunningApps().All(a => a.Name.Length > 0 && a.Pid > 0), string.Join(", ", MacNative.RunningApps().Select(a => a.Name)));
-        Check("Mac: keyboard layout", Keys.CodeOf('v', true) != null, Keys.CodeOf('v', true)); Console.WriteLine($"      ⌘Space (macOS's own) refused: {!Hotkey.Register(Keys.Command, 49, () => { })}"); Check("Mac: shortcut can be registered and freed", Hotkey.Register(Keys.Control | Keys.Option | Keys.Shift | Keys.Command, 80, () => { })); Hotkey.Clear();
-        var icon = MacThumbs.Icon("/System/Applications/Calculator.app"); Check("Mac: Finder icon", icon is { Width: >= 32 } && icon.Bgra.Any(b => b != 0), icon?.Width);
-        var file = Path.Combine(AppPaths.Data, "resim önizleme.png"); File.WriteAllBytes(file, Landscape(800, 500).Png()); var pre = Wait(MacThumbs.Preview(file, 100)); Check("Mac: Quick Look preview", pre is { Width: > 50 }, pre?.Width);
+        Step("languages, pointer"); Check("Mac: screens", MacNative.Languages().Count > 0, string.Join(",", MacNative.Languages())); Check("Mac: pointer", MacNative.CursorPos() is var c && c.X > -20000, c);
+        Step("keyboard layout, helper process"); Check("Mac: the letter Q has a key", Keys.Find("q", 99) != 99 && Keys.Letter((ushort)Keys.Find("q", 99)) == "q", Keys.Find("q", 99)); Check("Mac: helper starts in its own session", Helper()); Check("Mac: folder rights", MacNative.CanWrite(AppPaths.Data) && !MacNative.CanWrite("/System"));
+        Step("permissions, front app"); Console.WriteLine($"      permissions here: paste {MacNative.CanPaste}, screen {MacNative.CanSeeScreen}, clipboard {MacBoard.Access}; front app {MacNative.FrontApp()}");
+        Step("running apps"); Check("Mac: running apps", MacNative.RunningApps().All(a => a.Name.Length > 0 && a.Pid > 0), string.Join(", ", MacNative.RunningApps().Select(a => a.Name)));
+        Step("shortcut"); Check("Mac: keyboard layout", Keys.CodeOf('v', true) != null, Keys.CodeOf('v', true)); Console.WriteLine($"      ⌘Space (macOS's own) refused: {!Hotkey.Register(Keys.Command, 49, () => { })}"); Check("Mac: shortcut can be registered and freed", Hotkey.Register(Keys.Control | Keys.Option | Keys.Shift | Keys.Command, 80, () => { })); Hotkey.Clear();
+        Step("Finder icon"); var icon = MacThumbs.Icon("/System/Applications/Calculator.app"); Check("Mac: Finder icon", icon is { Width: >= 32 } && icon.Bgra.Any(b => b != 0), icon?.Width);
+        Step("Quick Look"); var file = Path.Combine(AppPaths.Data, "resim önizleme.png"); File.WriteAllBytes(file, Landscape(800, 500).Png()); var pre = Wait(MacThumbs.Preview(file, 100)); Check("Mac: Quick Look preview", pre is { Width: > 50 }, pre?.Width);
         var none = Path.Combine(AppPaths.Data, "yok.bin"); File.WriteAllText(none, "x"); Wait(MacThumbs.Preview(none, 100)); Check("Mac: no preview is no problem", true);
-        var tiff = ObjC.Bytes(ObjC.Call(ObjC.Call("NSBitmapImageRep", "imageRepWithData:", ObjC.Data(Bands(200, 80, new (uint, double)[] { (0x8B6CFF, 1) }).Png())), "TIFFRepresentation")); var t = Pix.Decode(tiff); Check("Mac: TIFF, exact colour", t is { Width: 200 } && t.Bgra[2] == 0x8B && t.Bgra[1] == 0x6C && t.Bgra[0] == 0xFF, t == null ? null : $"{t.Bgra[2]:X2}{t.Bgra[1]:X2}{t.Bgra[0]:X2}");
-        var langs = OcrService.Installed(); Check("Mac: text recognition languages", langs.Contains("en-US"), string.Join(",", langs));
-        var en = Wait(OcrService.Read(TextImage("1.  Clipboard history", "2.  Scan a QR code", "3.  Shelf for files"), "en-US"), 60); Check("Mac: reads English, lines in order", en?.Split('\n') is { Length: 3 } l && l[0].Contains("Clipboard") && l[2].Contains("Shelf"), en?.Replace("\n", " | "));
+        Step("TIFF"); var tiff = ObjC.Bytes(ObjC.Call(ObjC.Call("NSBitmapImageRep", "imageRepWithData:", ObjC.Data(Bands(200, 80, new (uint, double)[] { (0x8B6CFF, 1) }).Png())), "TIFFRepresentation")); var t = Pix.Decode(tiff); Check("Mac: TIFF, exact colour", t is { Width: 200 } && t.Bgra[2] == 0x8B && t.Bgra[1] == 0x6C && t.Bgra[0] == 0xFF, t == null ? null : $"{t.Bgra[2]:X2}{t.Bgra[1]:X2}{t.Bgra[0]:X2}");
+        Step("Vision languages"); var langs = OcrService.Installed(); Check("Mac: text recognition languages", langs.Contains("en-US"), string.Join(",", langs));
+        Step("Vision reading"); var en = Wait(OcrService.Read(TextImage("1.  Clipboard history", "2.  Scan a QR code", "3.  Shelf for files"), "en-US"), 60); Check("Mac: reads English, lines in order", en?.Split('\n') is { Length: 3 } l && l[0].Contains("Clipboard") && l[2].Contains("Shelf"), en?.Replace("\n", " | "));
         if (langs.Any(x => x.StartsWith("tr"))) { var tr = Wait(OcrService.Read(TextImage("Işık şimdi yağmurlu gün, İstanbul'da öğle çiçek."), "tr-TR"), 60); Check("Mac: reads Turkish letters", new[] { "Işık", "şimdi", "yağmurlu", "İstanbul", "öğle", "çiçek" }.All(x => tr?.Contains(x) == true), tr); }
-        if (Environment.GetEnvironmentVariable("TOOLBELT_TEST_SCREEN") == "1" && MacNative.CanSeeScreen) { var shots = Wait(MacCapture.All(), 30); Check("Mac: screen pictures", shots is { Count: > 0 } && shots.All(x => x.Image.Width >= x.Bounds.Width && x.Image.Bgra.Any(b => b is not (0 or 255))), string.Join(", ", shots?.Select(x => $"{x.Bounds} {x.Image.Width}×{x.Image.Height}") ?? Array.Empty<string>())); }
+        Step("screen capture"); ObjC.Call("NSApplication", "sharedApplication"); /* a plain command has no window server connection yet */ if (Environment.GetEnvironmentVariable("TOOLBELT_TEST_SCREEN") == "1" && MacNative.CanSeeScreen) { var shots = Wait(MacCapture.All(), 30); Check("Mac: screen pictures", shots is { Count: > 0 } && shots.All(x => x.Image.Width >= x.Bounds.Width && x.Image.Bgra.Any(b => b is not (0 or 255))), string.Join(", ", shots?.Select(x => $"{x.Bounds} {x.Image.Width}×{x.Image.Height}") ?? Array.Empty<string>())); }
         else Console.WriteLine("      screen capture not tested here");
     }
 
@@ -277,11 +282,12 @@ static class MacTests
         MacNative.TestPermission = true; OcrService.TestLanguages = new() { "en-US", "tr-TR", "de-DE", "fr-FR" }; OcrService.TestText = Loc.IsTr ? "Işık şimdi yağmurlu gün;\nİstanbul'da öğle." : "Design a better tomorrow.\nRoom 2B, 2 PM."; MacNative.TestCursor = (700, 420);
         MacCapture.Fake = () => new() { new MacCapture.Shot(new PixelRect(0, 0, 1280, 800), Desktop(2560, 1600, "https://creaps.com")) };
         app.StartCore(showDock: false, system: false);
+        app.SetupMenuBar(); var menu = app.TrayMenu;
         Check("dock hidden at the start", !app.Dock.IsVisible); Seed(app);
         app.OnHotkey(); Pump(0.5); Check("shortcut shows the dock", app.Dock.IsVisible); app.OnHotkey(); Check("shortcut hides the dock", !app.Dock.IsVisible); app.OnHotkey(); Pump(0.5);
         Press(app.Dock, Key.Escape, PhysicalKey.Escape); Check("Esc hides the dock", !app.Dock.IsVisible); app.OnHotkey(); Pump(0.3);
 
-        void Shot(string name, params Window[] windows) { Pump(0.5); Check("picture " + name, Compose(Path.Combine(dir, name + ".png"), windows.Length > 0 ? windows : new Window[] { app.Dock, app.Panel })); }
+        void Shot(string name, params Window[] windows) { Step("picture " + name); Pump(0.5); Check("picture " + name, Compose(Path.Combine(dir, name + ".png"), windows.Length > 0 ? windows : new Window[] { app.Dock, app.Panel })); }
         PanelWindow Tool(string k) { if (app.Panel?.View.Key != k) app.OpenTool(k); Pump(0.4); return app.Panel; }
 
         Press(app.Dock, Key.D1, PhysicalKey.Digit1); Pump(0.4); Check("key 1 opens the clipboard", app.Panel?.View.Key == "clipboard" && app.Dock.IsVisible); Shot("1-clipboard");
@@ -317,7 +323,7 @@ static class MacTests
         CornerCard.Current.Close();
         UpdateNotice.Show(new MacUpdate.Release("0.0.6", "x", "", "", Loc.IsTr ? "Mac sürümü geldi.\n- Raf Finder ile çalışıyor\n- Daha hızlı pano" : "The Mac version is here.\n- The shelf works with Finder\n- Faster clipboard"), app.S); Shot("8-update", CornerCard.Current); var upd = CornerCard.Current; Notice.Show(Read(Qr("https://creaps.com/a", 300))[0]); Pump(0.2); Check("a QR card doesn't push the update card away", upd.IsVisible && CornerCard.Current != upd && CornerCard.Current.Position.Y > upd.Position.Y); CornerCard.Current.Close();
         var elog = Path.Combine(AppPaths.Data, "error.log"); var before = File.Exists(elog) ? File.ReadAllText(elog) : null; var su = new Settings { Updating = "99.0.0" }; MacUpdate.AtStart(su); Check("a failed update is said once and skipped", su.Updating == "" && su.SkippedVersion == "99.0.0"); Shot("8b-update-failed", CornerCard.Current); CornerCard.Current.Close(); if (before == null) File.Delete(elog); else File.WriteAllText(elog, before); // only the expected line
-        var other = Loc.IsTr ? "en" : "tr"; if (Environment.GetEnvironmentVariable("CREAPS_LANG") == null) { app.S.Language = other; app.LanguageChanged(); Check("language changes at once", Loc.Lang == other && app.Panel.View.Key == "settings"); app.ClosePanel(); }
+        var other = Loc.IsTr ? "en" : "tr"; if (Environment.GetEnvironmentVariable("CREAPS_LANG") == null) { app.S.Language = other; app.LanguageChanged(); Check("language changes at once", Loc.Lang == other && app.Panel.View.Key == "settings"); Check("the menu bar keeps its one menu, in the new language", app.TrayMenu == menu && menu.Items.OfType<NativeMenuItem>().Last().Header == Loc.T("tray.quit")); app.ClosePanel(); }
         foreach (var k in new[] { "clipboard", "scan", "shelf", "color", "settings" }) { var weak = Open(app, k); for (int i = 0; i < 6 && weak.IsAlive; i++) { Pump(0.3); GC.Collect(); GC.WaitForPendingFinalizers(); } Check("closed window is freed: " + k, !weak.IsAlive); }
     }
 

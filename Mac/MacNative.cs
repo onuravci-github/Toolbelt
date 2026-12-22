@@ -37,12 +37,15 @@ public static partial class MacNative
 
     public static (int X, int Y) CursorPos()
     {
-        if (!Mac) return TestCursor;
+        if (!Mac || Quiet) return TestCursor;
         var e = CGEventCreate(IntPtr.Zero);
+        if (e == IntPtr.Zero) return (0, 0);
         var p = CGEventGetLocation(e);
         ObjC.Release(e);
         return ((int)p.X, (int)p.Y);
     }
+    /// <summary>Pictures of the screens on a Mac: other apps are left alone (no focus changes, no ⌘V) and the pointer isn't read.</summary>
+    internal static bool Quiet { get; set; }
     /// <summary>The pointer in the development preview (the real one is never read there).</summary>
     public static (int X, int Y) TestCursor = (800, 400);
 
@@ -86,7 +89,7 @@ public static partial class MacNative
     /// <summary>The app the user works in: the front one, or (while Toolbelt has the focus) the one that still owns the menu bar.</summary>
     public static AppInfo FrontApp()
     {
-        if (!Mac) return null;
+        if (!Mac || Quiet) return null;
         using var pool = ObjC.Pool.Open();
         var ws = ObjC.Call("NSWorkspace", "sharedWorkspace");
         foreach (var q in new[] { "frontmostApplication", "menuBarOwningApplication" })
@@ -111,7 +114,7 @@ public static partial class MacNative
 
     public static void ActivateNow(AppInfo a)
     {
-        if (!Mac || a == null) return;
+        if (!Mac || Quiet || a == null) return;
         using var pool = ObjC.Pool.Open();
         var app = ObjC.Call("NSRunningApplication", "runningApplicationWithProcessIdentifier:", a.Pid);
         if (app == IntPtr.Zero) return;
@@ -134,12 +137,13 @@ public static partial class MacNative
     /// <summary>Presses ⌘V in the front app (needs the Accessibility permission).</summary>
     public static void SendPaste()
     {
-        if (!Mac) return;
+        if (!Mac || Quiet) return;
         ushort v = Keys.CodeOf('v', command: true) ?? 9;
         var src = CGEventSourceCreate(0);
         foreach (bool down in new[] { true, false })
         {
             var e = CGEventCreateKeyboardEvent(src, v, down);
+            if (e == IntPtr.Zero) continue;
             CGEventSetFlags(e, 0x100000 | 0x8); // ⌘, the left one
             CGEventPost(1, e);
             ObjC.Release(e);
@@ -177,7 +181,7 @@ public static partial class MacNative
     {
         if (!Mac || _activity != IntPtr.Zero) return;
         using var pool = ObjC.Pool.Open();
-        _activity = ObjC.CFRetain(ObjC.Send(ObjC.Call("NSProcessInfo", "processInfo"), ObjC.Sel("beginActivityWithOptions:reason:"), 0x00EFFFFF, ObjC.Str("Clipboard history")));
+        _activity = ObjC.Retain(ObjC.Send(ObjC.Call("NSProcessInfo", "processInfo"), ObjC.Sel("beginActivityWithOptions:reason:"), 0x00EFFFFF, ObjC.Str("Clipboard history")));
     }
 
     /// <summary>Gives the focus back after a start at login (the window system takes it at every start).</summary>

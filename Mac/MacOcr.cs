@@ -46,14 +46,14 @@ public static partial class OcrService
     /// <summary>Reads the text; null when text reading isn't available. <paramref name="language"/>: a tag, or null for the automatic choice.</summary>
     public static async Task<string> Read(Pix img, string language = null)
     {
-        if (!MacNative.Mac) return TestText;
+        if (!MacNative.Mac || TestText != null) return TestText ?? "";
         var installed = Installed();
         if (installed.Count == 0) return null;
         var tag = language ?? Choose(App.Current?.S?.OcrLanguage, WantsTurkish(), installed);
         // small crops read much better when enlarged
         return await Task.Run(() => ReadNow(Math.Max(img.Width, img.Height) < 1400 ? img.Resize(2) : img, tag));
     }
-    internal static string TestText { get; set; } = "";
+    internal static string TestText { get; set; }
 
     static string ReadNow(Pix img, string tag)
     {

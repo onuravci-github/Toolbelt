@@ -15,8 +15,14 @@ public static class ObjC
     [DllImport(Lib)] static extern IntPtr sel_registerName([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(Lib)] static extern IntPtr objc_autoreleasePoolPush();
     [DllImport(Lib)] static extern void objc_autoreleasePoolPop(IntPtr pool);
-    [DllImport(CF)] public static extern IntPtr CFRetain(IntPtr o);
+    [DllImport(CF, EntryPoint = "CFRetain")] static extern IntPtr RetainCF(IntPtr o);
     [DllImport(CF)] static extern void CFRelease(IntPtr o);
+
+    /// <summary>
+    /// AppKit is there before the first class is asked for, whoever comes first: a class of a framework that isn't loaded is simply
+    /// nil, every message to it answers nil, and the first C function that gets it ends the process.
+    /// </summary>
+    static ObjC() { if (MacNative.Mac && !(Load("Foundation") && Load("AppKit"))) App.LogError(new DllNotFoundException("AppKit")); }
 
     // objc_msgSend is called with the exact argument and return types of each method
     const string Msg = "objc_msgSend";
@@ -62,6 +68,8 @@ public static class ObjC
     public static IntPtr Call(string cls, string sel, IntPtr a) => Call(Class(cls), sel, a);
     public static IntPtr New(string cls) => Call(Call(cls, "alloc"), "init");
     public static bool Can(IntPtr o, string sel) => o != IntPtr.Zero && Bool(o, Sel("respondsToSelector:"), Sel(sel));
+    /// <summary>Nil stays nil (CFRetain itself ends the process on it).</summary>
+    public static IntPtr Retain(IntPtr o) => o == IntPtr.Zero ? o : RetainCF(o);
     public static void Release(IntPtr o) { if (o != IntPtr.Zero) CFRelease(o); }
 
     public readonly struct Pool : IDisposable
@@ -99,12 +107,12 @@ public static class ObjC
 
     public static unsafe IntPtr Data(byte[] b) { fixed (byte* p = b) return Send(Class("NSData"), Sel("dataWithBytes:length:"), (IntPtr)p, b.Length); }
 
-    public static IntPtr FileUrl(string path) => Call("NSURL", "fileURLWithPath:", Str(path));
+    public static IntPtr FileUrl(string path) => string.IsNullOrEmpty(path) ? IntPtr.Zero : Call("NSURL", "fileURLWithPath:", Str(path));
 
     public static IntPtr Array(IReadOnlyList<IntPtr> items)
     {
         var a = Call("NSMutableArray", "array");
-        foreach (var i in items) SendVoid(a, Sel("addObject:"), i);
+        foreach (var i in items) if (i != IntPtr.Zero) SendVoid(a, Sel("addObject:"), i); // nil would be an exception
         return a;
     }
 
@@ -158,7 +166,7 @@ public static class ObjC
             var h = GCHandle.FromIntPtr(((Block*)block)->State);
             var tcs = (TaskCompletionSource<IntPtr>)h.Target;
             h.Free();
-            if (result != IntPtr.Zero) CFRetain(result);
+            Retain(result);
             if (result == IntPtr.Zero && error != IntPtr.Zero && tcs.Task.AsyncState is not true) App.LogError(new Exception("System answer: " + Text(Call(error, "localizedDescription"))));
             if (!tcs.TrySetResult(result)) Release(result); // too late: nobody waits any more
         }

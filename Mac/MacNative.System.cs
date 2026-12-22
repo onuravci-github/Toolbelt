@@ -58,7 +58,9 @@ public static partial class MacNative
         if (!Mac) return;
         bool first = _layoutChanged == null; _layoutChanged = changed;
         if (!first) return;
-        try { Sys.CFNotificationCenterAddObserver(Sys.CFNotificationCenterGetDistributedCenter(), IntPtr.Zero, &OnLayout, ObjC.Constant("Carbon", "kTISNotifySelectedKeyboardInputSourceChanged"), IntPtr.Zero, 4 /* deliver immediately */); }
+        var name = ObjC.Constant("Carbon", "kTISNotifySelectedKeyboardInputSourceChanged");
+        if (name == IntPtr.Zero) return;
+        try { Sys.CFNotificationCenterAddObserver(Sys.CFNotificationCenterGetDistributedCenter(), IntPtr.Zero, &OnLayout, name, IntPtr.Zero, 4 /* deliver immediately */); }
         catch (Exception e) { App.LogError(e); }
     }
 }

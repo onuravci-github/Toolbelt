@@ -407,34 +407,46 @@ public partial class App : Application
         m.Line().Add(Loc.T("dock.settings"), () => OpenTool("settings")).Add(Loc.T("tray.quit"), Quit);
     }
 
-    void SetupMenuBar()
+    internal NativeMenu TrayMenu => _tray?.Menu;
+
+    /// <summary>Makes the icon the first time, later only renews its texts.</summary>
+    internal void SetupMenuBar()
     {
         if (_tray == null)
         {
+            // Avalonia ties the icon to the menu it has when it is attached (an empty one of its own if there is none) and refuses any
+            // other later. So: the menu first, then the icon, and from then on only the texts change
             using var s = AssetLoader.Open(new Uri("avares://Toolbelt/Assets/menubar.png"));
-            _tray = new TrayIcon { Icon = new WindowIcon(s), ToolTipText = AppPaths.Name };
+            _tray = new TrayIcon { Icon = new WindowIcon(s), ToolTipText = AppPaths.Name, Menu = MenuBarMenu() };
             MacOSProperties.SetIsTemplateIcon(_tray, true);
             TrayIcon.SetIcons(this, new TrayIcons { _tray });
         }
-        NativeMenuItem I(string text, Action act) { var i = new NativeMenuItem(text); i.Click += (_, _) => act(); return i; }
-        var show = I("", () => { RememberApp(); Dock.ShowDock(activate: true); });
-        var pause = I("", () => Store.Pause(Store.IsPaused ? TimeSpan.Zero : TimeSpan.FromMinutes(10)));
-        void Texts()
+        _menuBarTexts();
+    }
+
+    Action _menuBarTexts;
+
+    NativeMenu MenuBarMenu()
+    {
+        var texts = new List<(NativeMenuItem Item, Func<string> Text)>();
+        NativeMenuItem I(Func<string> text, Action act) { var i = new NativeMenuItem(text()); i.Click += (_, _) => act(); texts.Add((i, text)); return i; }
+        var show = I(() => Loc.T("tray.show") + (HotkeyOk ? "   " + HotkeyName : ""), () => { RememberApp(); Dock.ShowDock(activate: true); });
+        var pause = I(() => Loc.T(Store.IsPaused ? "clip.resume" : "clip.pause10"), () => Store.Pause(Store.IsPaused ? TimeSpan.Zero : TimeSpan.FromMinutes(10)));
+        _menuBarTexts = () =>
         {
-            show.Header = Loc.T("tray.show") + (HotkeyOk ? "   " + HotkeyName : "");
-            pause.Header = Loc.T(Store.IsPaused ? "clip.resume" : "clip.pause10");
-        }
-        Texts();
+            foreach (var (item, text) in texts) if (item.Header != text()) item.Header = text();
+            if (NativeMenu.GetMenu(this)?.Items.FirstOrDefault() is NativeMenuItem s) s.Header = Loc.T("dock.settings"); // the app menu
+        };
         var menu = new NativeMenu();
         menu.Add(show);
-        foreach (var t in DockWindow.Tools) menu.Add(I(Loc.T(t.Name), () => OpenTool(t.Key)));
+        foreach (var t in DockWindow.Tools) menu.Add(I(() => Loc.T(t.Name), () => OpenTool(t.Key)));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(pause);
-        menu.Add(I(Loc.T("dock.settings"), () => OpenTool("settings")));
+        menu.Add(I(() => Loc.T("dock.settings"), () => OpenTool("settings")));
         menu.Add(new NativeMenuItemSeparator());
-        menu.Add(I(Loc.T("tray.quit"), Quit));
-        menu.NeedsUpdate += (_, _) => Texts();
-        _tray.Menu = menu;
+        menu.Add(I(() => Loc.T("tray.quit"), Quit));
+        menu.NeedsUpdate += (_, _) => _menuBarTexts();
+        return menu;
     }
 
     /// <summary>The right-click menu of text fields in the app's language.</summary>
@@ -448,7 +460,7 @@ public partial class App : Application
     {
         Loc.Init(S.Language);
         MenuTexts();
-        if (_system) SetupMenuBar();
+        if (_tray != null) SetupMenuBar();
         ClosePanel(trim: false);
         Dock.Build();
         OpenTool("settings");

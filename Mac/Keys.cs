@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Avalonia.Input;
+using Avalonia.Threading;
 
 namespace Toolbelt;
 
@@ -76,17 +77,19 @@ public static unsafe class Keys
     [DllImport(Carbon)] static extern int UCKeyTranslate(IntPtr layout, ushort code, ushort action, uint modifiers, uint keyboard, uint options, uint* dead, nuint max, nuint* length, char* text);
     [DllImport(CF)] static extern IntPtr CFDataGetBytePtr(IntPtr data);
 
-    /// <summary>Call on the main thread only.</summary>
+    /// <summary>On the main thread only: macOS ends the process when these are called from another one.</summary>
     static string Translate(ushort code, bool command, bool latin = false)
     {
-        if (!MacNative.Mac) return null;
+        if (!MacNative.Mac || !Dispatcher.UIThread.CheckAccess()) return null;
         try
         {
             var src = latin ? TISCopyCurrentASCIICapableKeyboardLayoutInputSource() : TISCopyCurrentKeyboardLayoutInputSource();
             if (src == IntPtr.Zero) return null;
             try
             {
-                var data = TISGetInputSourceProperty(src, ObjC.Constant("Carbon", "kTISPropertyUnicodeKeyLayoutData"));
+                var key = ObjC.Constant("Carbon", "kTISPropertyUnicodeKeyLayoutData");
+                if (key == IntPtr.Zero) return null;
+                var data = TISGetInputSourceProperty(src, key);
                 if (data == IntPtr.Zero) return null;
                 uint dead = 0; nuint len = 0; var buf = stackalloc char[8];
                 int err = UCKeyTranslate(CFDataGetBytePtr(data), code, 3 /* display */, command ? 1u : 0u, LMGetKbdType(), 1 /* no dead keys */, &dead, 8, &len, buf);

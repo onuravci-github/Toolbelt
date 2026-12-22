@@ -15,8 +15,10 @@ namespace Toolbelt;
 public sealed class DragWatcher : IDisposable
 {
     readonly Timer _timer;
-    bool _pressed, _fired;
-    int _downX, _downY, _dragsBefore;
+    bool _pressed;
+    volatile bool _fired;
+    int _downX, _downY;
+    int? _dragsBefore; // main thread only, like everything of AppKit
 
     /// <summary>The strip near the dock edge that counts as "near".</summary>
     public PixelRect Zone;
@@ -35,12 +37,16 @@ public sealed class DragWatcher : IDisposable
             return;
         }
         var (x, y) = MacNative.CursorPos();
-        if (!_pressed) { _pressed = true; _fired = false; _downX = x; _downY = y; _dragsBefore = Drags(); return; }
+        if (!_pressed) { _pressed = true; _fired = false; _downX = x; _downY = y; Dispatcher.UIThread.Post(() => _dragsBefore = Drags()); return; }
         if (_fired || Math.Abs(x - _downX) + Math.Abs(y - _downY) < 20 || !Placement.Contains(Zone, x, y)) return;
-        if (Drags() == _dragsBefore) return; // a window being moved, a selection…: nothing is being carried
-        _fired = true;
         int dx = _downX, dy = _downY;
-        Dispatcher.UIThread.Post(() => NearEdge?.Invoke(dx, dy));
+        Dispatcher.UIThread.Post(() =>
+        {
+            // a window being moved, a selection…: nothing is being carried
+            if (_fired || _dragsBefore == null || Drags() == _dragsBefore || !MacNative.LeftDown) return;
+            _fired = true;
+            NearEdge?.Invoke(dx, dy);
+        });
     }
 
     /// <summary>Goes up when a real drag starts anywhere (macOS keeps a separate pasteboard for drags; its content isn't read).</summary>

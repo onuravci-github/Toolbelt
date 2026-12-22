@@ -24,7 +24,7 @@ public static class MacBoard
     /// <summary>From here on a private pasteboard is used instead of the user's clipboard (tests).</summary>
     internal static void UsePrivate()
     {
-        if (MacNative.Mac) { using var pool = ObjC.Pool.Open(); _private = ObjC.CFRetain(ObjC.Call("NSPasteboard", "pasteboardWithUniqueName")); }
+        if (MacNative.Mac) { using var pool = ObjC.Pool.Open(); _private = ObjC.Retain(ObjC.Call("NSPasteboard", "pasteboardWithUniqueName")); if (_private == IntPtr.Zero) throw new InvalidOperationException("No private pasteboard: the real one must not be used"); }
     }
 
     // the development preview's clipboard

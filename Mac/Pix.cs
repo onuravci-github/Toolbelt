@@ -130,12 +130,12 @@ public static unsafe class MacImage
         IntPtr src = IntPtr.Zero, img = IntPtr.Zero, turned = IntPtr.Zero;
         try
         {
-            src = CGImageSourceCreateWithData(ObjC.Data(data), IntPtr.Zero);
+            if (data.Length > 0) src = CGImageSourceCreateWithData(ObjC.Data(data), IntPtr.Zero);
             if (src != IntPtr.Zero) img = CGImageSourceCreateImageAtIndex(src, 0, IntPtr.Zero);
             if (img == IntPtr.Zero) return null;
             // the same picture turned the way the camera was held (iPhone photos)
             var o = ObjC.Call("NSMutableDictionary", "dictionary");
-            void Set(string key, IntPtr number) => ObjC.SendVoid(o, ObjC.Sel("setObject:forKey:"), number, ObjC.Constant("ImageIO", key));
+            void Set(string key, IntPtr number) { var k = ObjC.Constant("ImageIO", key); if (k != IntPtr.Zero && number != IntPtr.Zero) ObjC.SendVoid(o, ObjC.Sel("setObject:forKey:"), number, k); }
             Set("kCGImageSourceCreateThumbnailFromImageAlways", ObjC.Call("NSNumber", "numberWithBool:", 1));
             Set("kCGImageSourceCreateThumbnailWithTransform", ObjC.Call("NSNumber", "numberWithBool:", 1));
             Set("kCGImageSourceThumbnailMaxPixelSize", ObjC.Call("NSNumber", "numberWithLongLong:", (IntPtr)Math.Max((long)CGImageGetWidth(img), (long)CGImageGetHeight(img))));
@@ -152,7 +152,9 @@ public static unsafe class MacImage
         int w = (int)CGImageGetWidth(img), h = (int)CGImageGetHeight(img);
         if (w < 1 || h < 1 || (long)w * h > 400_000_000) return null;
         var px = new byte[w * h * 4];
-        var space = CGColorSpaceCreateWithName(ObjC.Constant("CoreGraphics", "kCGColorSpaceSRGB"));
+        var name = ObjC.Constant("CoreGraphics", "kCGColorSpaceSRGB");
+        var space = name == IntPtr.Zero ? IntPtr.Zero : CGColorSpaceCreateWithName(name);
+        if (space == IntPtr.Zero) return null;
         try
         {
             fixed (byte* b = px)

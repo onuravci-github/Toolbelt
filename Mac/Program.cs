@@ -15,6 +15,8 @@ static class Program
         if (MacTests.TryRun(args, out int code)) return code;
 #endif
         if (!First(args.Contains(AppPaths.ArgRestart) ? 10000 : 0)) { if (!args.Contains(AppPaths.ArgTray)) TellRunning(); return 0; }
+        // what ends the app has to be readable afterwards: there is no console on a Mac app
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => App.LogError(e.ExceptionObject as Exception ?? new Exception("unknown"));
         return Build().StartWithClassicDesktopLifetime(args);
     }
 
