@@ -4,15 +4,15 @@
 
 [English](README.md) · **Türkçe**
 
-Toolbelt, ekranın kenarında duran küçük bir dock ve içinde her gün işe yarayan dört araç: pano geçmişi, QR ve yazı
-tarayıcı, dosyalar için bir raf ve renk seçici. Her yerden **Alt+Q**'ya bas, aracı seç; işin bitince yine kaybolur.
+Toolbelt, ekranın kenarında duran küçük bir dock ve içinde her gün işe yarayan yedi araç: pano geçmişi, QR ve yazı
+tarayıcı, dosyalar için bir raf, renk seçici, hazır metinler, telefona aktarma ve sesle yazma. Her yerden **Alt+Q**'ya bas, aracı seç; işin bitince yine kaybolur.
 
 ![Pano](docs/tr-1-clipboard.png)
 
 ## Özellikler
 
 - **Tek kısayol, tek dock** – Alt+Q dock'u ekranın kenarından kaydırarak çıkarır (sağ, sol ya da alt; sürükleyerek yerini
-  değiştirebilirsin). Bir araca tıkla ya da 1–4'e bas; Alt+Q'ya tekrar basınca hepsi kaybolur. Araç penceresi
+  değiştirebilirsin). Bir araca tıkla ya da numarasına bas (1, 2, 3…); dock'ta hangi araçların duracağını Ayarlar'dan seçersin, numaralar yeniden sıralanır. Alt+Q'ya tekrar basınca hepsi kaybolur. Araç penceresi
   içeriği kadar büyür ve başka yere tıklayınca kapanır (raf açık kalır, böylece başka pencerelerden dosya
   sürükleyebilirsin). Tek gezinme dock'tur: sekme yok, ana pencere yok.
 - **Pano** – kopyalanan metinler, bağlantılar, dosyalar ve görseller geçmiş olarak saklanır:
@@ -39,6 +39,14 @@ tarayıcı, dosyalar için bir raf ve renk seçici. Her yerden **Alt+Q**'ya bas,
 - **Renk** – büyüteçle ekrandaki herhangi bir pikselin rengini al (HEX, RGB, HSL, son renkler) ya da bütün ekrandan,
   bir alandan veya bir görselden 10 ana rengi, yani temayı çıkar; her rengin alanın ne kadarını kapladığı da görünür.
   Bir kodu, hepsini, CSS değişkenlerini ya da JSON'u kopyala veya paleti PNG olarak kaydet.
+- **Hazır metin** – sık kullandığın metinler (adres, IBAN, hazır bir cevap): bir kez yaz, sonra listeyi açıp tıkla,
+  bulunduğun yere yapışsın. Hiçbir şey klavyeni dinlemez; metinler bilgisayarında `snippets.json` dosyasında durur.
+- **Telefon** – QR kodu telefonunun kamerasıyla okut, sayfa tarayıcıda açılsın; uygulama gerekmez. Fotoğraf, dosya ve
+  yazıyı bilgisayara gönder (*İndirilenler\Toolbelt*), bilgisayarda bıraktığın dosyaları telefona indir. Kendi Wi-Fi'n
+  üzerinden doğrudan gider; internete çıkmaz ama şifrelenmez, bu yüzden güvendiğin bir ağda kullan. Sayfanın adresi her
+  seferinde yeni ve gizlidir, pencereyi kapatınca sayfa da kapanır.
+- **Sesle yaz** – Alt+W'ye bas, konuş, yeniden bas: söylediğin, bulunduğun yere yazılır. Ses modeli (Whisper, 181 ya da
+  547 MB) bir kez Hugging Face'ten iner; sonrasında internetsiz çalışır ve sesin bilgisayardan çıkmaz.
 - **English / Türkçe** – ilk açılışta Windows'un diline göre seçilir; Ayarlar'dan değiştirilebilir.
 
 ![Görsel önizleme](docs/tr-2-preview.png)
@@ -109,6 +117,7 @@ Ya da elle: `dotnet build Toolbelt.csproj -c Release`.
 ## Üçüncü parti bileşenler
 
 - [ZXing.Net](https://github.com/micjahn/ZXing.Net) – QR ve 2B kod okuma ve oluşturma (Apache License 2.0).
+- [Whisper.net](https://github.com/sandrohanea/whisper.net) ve [whisper.cpp](https://github.com/ggml-org/whisper.cpp) – konuşma tanıma (MIT lisansı); modeller OpenAI'ın Whisper'ı (MIT lisansı).
 - Yazı okuma, Windows'un kendi yazı tanıma motorunu (`Windows.Media.Ocr`) kullanır; hangi dilleri okuyacağı Windows'ta
   yüklü dillere bağlıdır.
 - Kurulum programı Creaps Installer'dır.

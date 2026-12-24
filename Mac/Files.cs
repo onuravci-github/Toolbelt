@@ -44,6 +44,9 @@ public static class Files
         catch (Exception e) { App.LogError(e); }
     }
 
+    /// <summary>Where files from the phone go.</summary>
+    public static string PhoneFolder => AppPaths.IsOverride ? Path.Combine(AppPaths.Data, "from-phone") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Toolbelt");
+
     public static void Open(string path) => Run("/usr/bin/open", "--", path);
     public static void Reveal(string path) => Run("/usr/bin/open", "-R", "--", path);
 

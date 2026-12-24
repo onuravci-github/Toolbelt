@@ -95,19 +95,43 @@ public static partial class OcrService
     {
         var engine = Engine(language);
         if (engine == null) return null;
-        // small crops read much better when enlarged
-        BitmapSource src = img;
-        int max = (int)Windows.Media.Ocr.OcrEngine.MaxImageDimension;
-        double k = Math.Max(img.PixelWidth, img.PixelHeight) < 1400 ? 2 : 1;
-        k = Math.Min(k, max / (double)Math.Max(img.PixelWidth, img.PixelHeight));
-        if (Math.Abs(k - 1) > 0.01) { var t = new TransformedBitmap(img, new ScaleTransform(k, k)); t.Freeze(); src = t; }
-        var conv = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+        var conv = new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0);
         int w = conv.PixelWidth, h = conv.PixelHeight;
         var px = new byte[w * h * 4];
         conv.CopyPixels(px, w * 4, 0);
+        // underscores are taken out before reading and put back afterwards (OcrMarks)
+        var lines = OcrMarks.Find(px, w, h);
+        if (lines.Count > 0) px = OcrMarks.Erase(px, w, h, lines);
+        double k = OcrMarks.Scale(px, w, h, (int)Windows.Media.Ocr.OcrEngine.MaxImageDimension - 2 * Pad);
+        BitmapSource src = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, w * 4);
+        if (Math.Abs(k - 1) > 0.01) src = new TransformedBitmap(src, new ScaleTransform(k, k));
+        (px, w, h) = Padded(src);
         using var sb = Windows.Graphics.Imaging.SoftwareBitmap.CreateCopyFromBuffer(px.AsBuffer(), Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, w, h, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied);
         var res = await engine.RecognizeAsync(sb);
         if (res == null || res.Lines.Count == 0) return "";
-        return Arrange(res.Lines.SelectMany(l => l.Words).Select(w => (w.Text, w.BoundingRect.X, w.BoundingRect.Y, w.BoundingRect.Width, w.BoundingRect.Height)));
+        var words = res.Lines.SelectMany(l => l.Words).Select(r => new OcrMarks.Word
+        {
+            Text = r.Text, X = (r.BoundingRect.X - Pad) / k, Y = (r.BoundingRect.Y - Pad) / k, W = r.BoundingRect.Width / k, H = r.BoundingRect.Height / k,
+        }).ToList();
+        OcrMarks.Repair(words, lines);
+        return Arrange(words.Select(r => (r.Text, r.X, r.Y, r.W, r.H)));
+    }
+
+    /// <summary>Room around the picture: text that touches the edge is read badly.</summary>
+    const int Pad = 24;
+
+    static (byte[] Pixels, int W, int H) Padded(BitmapSource s)
+    {
+        int w = s.PixelWidth, h = s.PixelHeight, W = w + Pad * 2, H = h + Pad * 2;
+        var from = new byte[w * h * 4];
+        s.CopyPixels(from, w * 4, 0);
+        var to = new byte[W * H * 4];
+        for (int y = 0; y < H; y++)
+        {
+            int row = Math.Clamp(y - Pad, 0, h - 1) * w;
+            for (int x = 0; x < Pad; x++) { Buffer.BlockCopy(from, row * 4, to, (y * W + x) * 4, 4); Buffer.BlockCopy(from, (row + w - 1) * 4, to, (y * W + W - 1 - x) * 4, 4); }
+            Buffer.BlockCopy(from, row * 4, to, (y * W + Pad) * 4, w * 4);
+        }
+        return (to, W, H);
     }
 }

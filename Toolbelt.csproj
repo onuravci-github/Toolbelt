@@ -15,9 +15,9 @@
     <Company>Creaps</Company>
     <Authors>Onur AVCI</Authors>
     <Copyright>© 2026 Onur AVCI</Copyright>
-    <Version>0.0.5</Version>
-    <FileVersion>0.0.5.0</FileVersion>
-    <InformationalVersion>0.0.5</InformationalVersion>
+    <Version>0.0.6</Version>
+    <FileVersion>0.0.6.0</FileVersion>
+    <InformationalVersion>0.0.6</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -51,8 +51,16 @@
     <PackageReference Include="ZXing.Net" Version="0.16.10" />
   </ItemGroup>
 
+  <!-- speech recognition (Whisper.net and whisper.cpp, MIT). The package holds its libraries for every system: only this one's are taken -->
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" ExcludeAssets="all" GeneratePathProperty="true" />
+    <None Include="$(PkgWhisper_net_Runtime)\build\win-x64\*.dll" Link="runtimes\win-x64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Localization\Strings.en.txt" LogicalName="Toolbelt.Strings.en.txt" WithCulture="false" />
+    <EmbeddedResource Include="Tools\phone.html" LogicalName="Toolbelt.phone.html" WithCulture="false" />
     <EmbeddedResource Include="Localization\Strings.tr.txt" LogicalName="Toolbelt.Strings.tr.txt" WithCulture="false" />
   </ItemGroup>
 

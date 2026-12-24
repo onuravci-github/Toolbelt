@@ -169,6 +169,79 @@ static class MacTests
         c.Clear(SKColors.White); using var f = new SKFont(SKTypeface.FromFamilyName("Helvetica") ?? SKTypeface.Default, 28); for (int i = 0; i < lines.Length; i++) c.DrawText(lines[i], 30, 60 + i * 50, SKTextAlign.Left, f, Ink(0));
     });
 
+    /// <summary>The phone's page, used like a phone would, on this computer only.</summary>
+    static void PhoneTest(Action<string, bool, string> check)
+    {
+        var folder = Path.Combine(AppPaths.Data, "phone-test"); var put = Path.Combine(AppPaths.Data, "phone-put"); Directory.CreateDirectory(put);
+        var data = new byte[3_000_000]; new Random(4).NextBytes(data); var src = Path.Combine(put, "Çiçek & gül #1.bin"); File.WriteAllBytes(src, data);
+        using var srv = new PhoneServer(folder); var got = new System.Collections.Concurrent.ConcurrentQueue<PhoneServer.Incoming>(); string text = null; bool opened = false, taken = false;
+        srv.FileChanged += f => { if (f.Path != null || f.Failed) got.Enqueue(f); }; srv.TextReceived += t => text = t; srv.Opened += () => opened = true; srv.Taken += _ => taken = true;
+        srv.Start(System.Net.IPAddress.Loopback); var url = srv.Url(System.Net.IPAddress.Loopback);
+        Task.Run(async () =>
+        {
+            using var h = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            var page = await h.GetStringAsync(url); check("phone: the page opens, every text filled in", opened && page.Contains(Loc.T("phone.page.choose")) && !page.Contains("{{") && !page.Contains("phone.page."), "");
+            var root = new Uri(url).GetLeftPart(UriPartial.Authority);
+            check("phone: without the secret there is nothing", (int)(await h.GetAsync(root + "/")).StatusCode == 404 && (int)(await h.GetAsync(root + "/0123456789abcdef0123/list")).StatusCode == 404, "");
+            async Task<int> Up(string name, byte[] b) => (int)(await h.PostAsync(url + "up?name=" + Uri.EscapeDataString(name), new System.Net.Http.ByteArrayContent(b))).StatusCode;
+            check("phone: a file arrives whole", await Up("Fotoğraf İ.jpg", data) == 200 && File.ReadAllBytes(Path.Combine(folder, "Fotoğraf İ.jpg")).AsSpan().SequenceEqual(data), "");
+            await Task.WhenAll(Enumerable.Range(0, 5).Select(i => Up("Fotoğraf İ.jpg", new[] { (byte)i })));
+            check("phone: same name five times at once, nothing overwritten", Directory.GetFiles(folder).Length == 6 && new FileInfo(Path.Combine(folder, "Fotoğraf İ.jpg")).Length == data.Length, "");
+            await Up("..\\..\\../evil.txt", new byte[1]); await Up("C:\\Windows\\con.txt", new byte[1]); await Up("", new byte[0]);
+            check("phone: names can't leave the folder", File.Exists(Path.Combine(folder, "evil.txt")) && File.Exists(Path.Combine(folder, "_con.txt")) && File.Exists(Path.Combine(folder, "file")) && Directory.GetFiles(AppPaths.Data, "evil.txt").Length == 0, string.Join(" ", Directory.GetFiles(folder).Select(Path.GetFileName)));
+            check("phone: files are put out once, folders not", srv.Add(new[] { src, src, put, put + "/yok" }) == 1, ""); srv.Text = "selam <b>\"ğ\"";
+            using var doc = System.Text.Json.JsonDocument.Parse(await h.GetStringAsync(url + "list")); var f = doc.RootElement.GetProperty("files")[0];
+            check("phone: the list", f.GetProperty("name").GetString() == "Çiçek & gül #1.bin" && doc.RootElement.GetProperty("text").GetString() == "selam <b>\"ğ\"", "");
+            var down = await h.GetAsync(url + "f/" + f.GetProperty("id").GetString() + "/" + Uri.EscapeDataString("Çiçek & gül #1.bin")); var back = await down.Content.ReadAsByteArrayAsync(); await Task.Delay(100);
+            check("phone: download is the same file with its name", back.AsSpan().SequenceEqual(data) && down.Content.Headers.ContentDisposition?.FileNameStar == "Çiçek & gül #1.bin" && taken, down.Content.Headers.ContentDisposition?.FileNameStar ?? "");
+            await h.PostAsync(url + "text", new System.Net.Http.StringContent("Merhaba\nğüş")); check("phone: text", text == "Merhaba\nğüş", text ?? "");
+            // the phone goes away in the middle of a file
+            using (var c = new System.Net.Sockets.TcpClient("127.0.0.1", srv.Port)) await c.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"POST {new Uri(url).AbsolutePath}up?name=half.bin HTTP/1.1\r\nContent-Length: 1000\r\n\r\nabc"));
+            for (int i = 0; i < 40 && !got.Any(g => g.Failed); i++) await Task.Delay(50);
+            check("phone: half a file is not kept", got.Any(g => g.Failed && g.Name == "half.bin") && !Directory.EnumerateFiles(folder).Any(p => p.EndsWith(".part") || p.EndsWith("half.bin")), "");
+            srv.Dispose(); bool gone = false; try { gone = !(await h.GetAsync(url)).IsSuccessStatusCode; } catch { gone = true; }
+            check("phone: closed with the window", gone, "");
+        }).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Everything around the speech engine: the download, silence, cleaning, and the steps with a pretend microphone.</summary>
+    static void DictateTest(Action<string, bool, string> check, Action<Func<Task>> run)
+    {
+        var rnd = new Random(3); float[] Sound(double sec, double voice, double noise) => Enumerable.Range(0, (int)(sec * 16000)).Select(i => (float)((i / 1600 % 4 < 2 ? voice : 0) * Math.Sin(i * 0.09) + noise * (rnd.NextDouble() * 2 - 1))).ToArray();
+        check("dictate: silence and room noise are not speech", !Dictation.HasVoice(new float[32000]) && !Dictation.HasVoice(Sound(3, 0, 0.004)) && !Dictation.HasVoice(Sound(0.1, 0.3, 0)), "");
+        check("dictate: speech is, quiet speech too", Dictation.HasVoice(Sound(2, 0.2, 0.003)) && Dictation.HasVoice(Sound(1, 0.02, 0.002)), "");
+        check("dictate: sound descriptions are left out", Dictation.Clean(new[] { " [MÜZİK]", " Merhaba,", " nasılsın? ", "(gülüyor)", "♪ ♪" }) == "Merhaba, nasılsın?" && Dictation.Clean(new[] { "[BLANK_AUDIO]" }) == "" && Dictation.Clean(new[] { " biraz yürüy", "elim." }) == "biraz yürüyelim.", "");
+        // the download, from a small server here that breaks off the first time
+        var data = new byte[700_000]; rnd.NextBytes(data); var sum = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant(); int asked = 0; string range = null;
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); var at = $"http://127.0.0.1:{((System.Net.IPEndPoint)l.LocalEndpoint).Port}/";
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                using var c = await l.AcceptTcpClientAsync(); var s = c.GetStream(); var b = new byte[4096]; int n = await s.ReadAsync(b); var head = System.Text.Encoding.ASCII.GetString(b, 0, n); asked++;
+                var m = System.Text.RegularExpressions.Regex.Match(head, @"Range: bytes=(\d+)-"); int from = m.Success ? int.Parse(m.Groups[1].Value) : 0; if (m.Success) range = m.Value;
+                await s.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {(from > 0 ? "206 Partial Content" : "200 OK")}\r\nContent-Length: {data.Length - from}\r\nConnection: close\r\n\r\n"));
+                await s.WriteAsync(data.AsMemory(from, asked == 1 ? 300_000 : data.Length - from));
+            }
+        });
+        var good = new SpeechModel("t", "test.bin", data.Length, sum); var bad = new SpeechModel("t", "bad.bin", data.Length, new string('0', 64));
+        run(async () =>
+        {
+            bool broke = false; double p = 0; try { await good.Download(x => p = x, default, at); } catch (Exception x) when (x is IOException or System.Net.Http.HttpRequestException) { broke = true; }
+            check("dictate: a broken download is not used", broke && !good.Ready, ""); await good.Download(x => p = x, default, at);
+            check("dictate: the next try goes on from there and is checked", good.Ready && range != null && p == 1 && File.ReadAllBytes(good.FilePath).AsSpan().SequenceEqual(data), range ?? "");
+            bool refused = false; try { await bad.Download(_ => { }, default, at); } catch (IOException) { refused = true; } check("dictate: a wrong file is refused and removed", refused && !bad.Ready && !File.Exists(bad.FilePath + ".part"), ""); good.Delete();
+            var steps = new List<Dictation.Step>(); var sound = Sound(2, 0.2, 0.002); string lang = null; using var d = new Dictation(new Settings { DictateLanguage = "tr" }, () => new PretendMicrophone(sound)) { TestEngine = (f, g) => { lang = g; return Task.FromResult(f.Length + " örnek"); } }; d.Changed += () => steps.Add(d.Now);
+            await d.Start(); var text = await d.Finish(); check("dictate: start, speak, text", text == "32000 örnek" && lang == "tr" && string.Join(" ", steps) == "Starting Recording Writing Idle", string.Join(" ", steps));
+            await d.Start(); d.Cancel(); check("dictate: cancelled, nothing written", d.Now == Dictation.Step.Idle && await d.Finish() == null, "");
+            sound = new float[32000]; await d.Start(); check("dictate: silence gives nothing", await d.Finish() == "", "");
+            var slow = new TaskCompletionSource<string>(); d.TestEngine = (_, _) => slow.Task; sound = Sound(2, 0.2, 0); await d.Start(); var f2 = d.Finish(); d.Cancel(); slow.SetResult("geç"); check("dictate: cancelled while writing", await f2 == null && d.Now == Dictation.Step.Idle, "");
+        });
+        l.Stop();
+    }
+
+    sealed class PretendMicrophone(float[] sound) : IMicrophone { int _n; public Task Start() => Task.CompletedTask; public double Level => 0.25 + 0.6 * Math.Abs(Math.Sin(_n++ * 0.55)); public float[] Stop() => sound; public void Dispose() { } }
+
     // ---------- logic ----------
 
     static void Logic()
@@ -207,6 +280,11 @@ static class MacTests
         Step("history"); Store(s);
         Step("pasteboard"); Clipboard(s);
         Step("places"); Places();
+        Step("dictate"); DictateTest((n, ok, d) => Check(n, ok, d), a => { var j = a(); Pump(15, () => j.IsCompleted); j.GetAwaiter().GetResult(); });
+        if (MacNative.Mac) Check("the speech library loads", Whisper.net.WhisperFactory.GetRuntimeInfo()?.Length > 10, Whisper.net.WhisperFactory.GetRuntimeInfo());
+        var wav = new byte[] { 82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69, 70, 76, 76, 82, 3, 0, 0, 0, 9, 9, 9, 0, 100, 97, 116, 97, 4, 0, 0, 0, 0, 64, 0, 192 }; Check("sound file read", MacMicrophone.Samples(wav).SequenceEqual(new[] { 0.5f, -0.5f }));
+        Step("phone"); PhoneTest((n, ok, d) => Check(n, ok, d));
+        Check("names and versions repaired, Turkish left alone", OcrMarks.Name("vo.o.5") == "v0.0.5" && OcrMarks.Name("ınfo@example.com") == "info@example.com" && OcrMarks.Name("D:XWorkXapp") == "D:\\Work\\app" && OcrMarks.Name("Işık.") == "Işık." && OcrMarks.Name("öğrenci_adı") == "öğrenci_adı");
 
         Check("words in reading order", OcrService.Arrange(new[] { ("1.", 10.0, 0.0, 12.0, 14.0), ("2.", 10.0, 30.0, 12.0, 14.0), ("README", 40.0, 1.0, 60.0, 14.0), ("file", 104.0, 0.0, 30.0, 14.0), ("docs", 40.0, 31.0, 40.0, 14.0) }) == "1. README file\n2. docs");
         Check("Turkish is read first when wanted", OcrService.Choose("", true, new[] { "en-US", "tr-TR" }) == "tr-TR" && OcrService.Choose("", false, new[] { "en-US", "tr-TR" }) == null && OcrService.Choose("", true, new[] { "en-US" }) == null && OcrService.Choose("en-US", true, new[] { "en-US", "tr-TR" }) == "en-US");
@@ -451,6 +529,17 @@ static class MacTests
         var more = Enumerable.Range(1, 14).Select(i => { var f = Path.Combine(AppPaths.Data, "files", $"note-{i:00}.txt"); File.WriteAllText(f, "x"); return f; }).ToList(); Drop(app.Dock, more); Pump(0.3); Check("files dropped on the dock", app.Shelf.Count == 17, app.Shelf.Count); Shot("3b-shelf-many"); app.ClosePanel();
         var cat = new DropCatcher(); var mon = MacNative.Monitors(app.Dock)[0]; cat.Arm(Placement.DropStrip(app.S.Edge, mon.Work, 1), app.S.Edge, 1); cat.ShowZone(app.Dock.RailRect(), app.Dock.ButtonRect("shelf"), app.S.Edge, 1); Shot("3c-drop-target", cat.TabForTest, app.Dock); cat.Disarm();
 
+        p = Tool("snippets"); Shot("9-snippets-empty"); Click(p, "IBAN"); Pump(0.2); var sv = (SnippetsView)p.View; Check("an example opens the form with its name", sv.Editing && Has(p, "IBAN")); p.KeyTextInput("TR33 0006 1005 1978 6457 8413 26"); Shot("9b-snippets-form");
+        app.ClosePanel(); p = Tool("snippets"); sv = (SnippetsView)p.View; Check("what was typed is still there after closing", sv.Editing && Has(p, "TR33 0006 1005 1978 6457 8413 26")); Click(p, Loc.T("snip.save")); Pump(0.2); Check("saved", !sv.Editing && app.Snippets.Items.Count == 1 && app.Snippets.Items[0].Title == "IBAN");
+        app.Snippets.Put("", Loc.IsTr ? "Adres" : "Address", Loc.IsTr ? "Çiçek Sok. No: 5 D: 3\nKadıköy / İstanbul" : "5 Flower Street, Flat 3\nLondon"); app.Snippets.Put("", Loc.IsTr ? "Teşekkür" : "Thanks", Loc.IsTr ? "Merhaba, yazdığın için teşekkürler. En kısa sürede dönüş yapacağım." : "Hi, thanks for writing. I'll get back to you as soon as I can.");
+        app.ClosePanel(); p = Tool("snippets"); Shot("9c-snippets"); int hist = app.Store.Items.Count; Click(p, "IBAN"); Pump(0.3); Check("a click copies the text, the history stays clean", MacBoard.Text() == "TR33 0006 1005 1978 6457 8413 26" && app.Store.Items.Count == hist);
+        if (app.Panel == null) p = Tool("snippets"); ((SnippetsView)p.View).Edit(app.Snippets.Items[1]); Pump(0.2); Press(p, Key.Escape, PhysicalKey.Escape); Check("Esc closes the form first", app.Panel == p && !((SnippetsView)p.View).Editing); app.ClosePanel();
+        PhoneServer.TestAddress = System.Net.IPAddress.Parse("192.168.1.42"); p = Tool("phone"); Drop(p, new() { ShelfFiles()[0] }); var phone = new Uri(((PhoneView)p.View).Url); var web = new System.Net.Http.HttpClient(); var local = "http://127.0.0.1:" + phone.Port + phone.AbsolutePath; _ = Wait(web.GetStringAsync(local)); _ = Wait(web.PostAsync(local + "up?name=IMG_2041.jpg", new System.Net.Http.ByteArrayContent(new byte[2_400_000]))); Pump(0.5); Check("the phone is seen, its file listed", Has(p, Loc.T("phone.connected")) && Has(p, "IMG_2041.jpg")); Shot("9e-phone"); _ = Wait(web.PostAsync(local + "text", new System.Net.Http.StringContent("telefondan"))); Pump(0.3); Check("text from the phone is on the clipboard and in the history", MacBoard.Text() == "telefondan" && app.Store.Items[0].Text == "telefondan"); app.ClosePanel();
+        p = Tool("dictate"); Shot("9f-dictate-new"); app.ClosePanel(); App.TestModel = true; App.TestMicrophone = () => new PretendMicrophone(Enumerable.Range(0, 32000).Select(i => (float)(i / 1600 % 4 < 2 ? 0.2 * Math.Sin(i * 0.09) : 0)).ToArray()); app.Dictation.TestEngine = async (_, _) => { await Task.Delay(700); return "Merhaba, yarın görüşelim."; };
+        p = Tool("dictate"); Shot("9g-dictate"); Click(p, Loc.T("dictate.start")); Pump(1.2); Check("speaking: the window makes room for the bar", app.Panel == null && app.DictatePill != null && Has(app.DictatePill, Loc.T("dictate.done"))); Shot("9h-dictate-bar", app.DictatePill); app.ToggleDictation(); Pump(0.2); Check("it says that it is writing", Has(app.DictatePill, Loc.T("dictate.writing"))); Pump(2, () => MacBoard.Text() == "Merhaba, yarın görüşelim."); Check("the text is on the clipboard and in the history", MacBoard.Text() == "Merhaba, yarın görüşelim." && app.Store.Items[0].Text == "Merhaba, yarın görüşelim."); Shot("9i-dictate-copied", app.DictatePill); app.DictatePill?.Close(); app.ToggleDictation(); Pump(0.3); Click(app.DictatePill, Loc.T("dictate.done")); app.Dictation.Cancel(); Pump(1); app.DictatePill?.Close(); App.TestModel = null;
+        app.OnHotkey(); if (!app.Dock.IsVisible) app.OnHotkey(); Pump(0.3); ToolList.Show(app.S, "scan", false); app.ToolsChanged(); Pump(0.2); Check("a hidden tool leaves the dock and the menu, the numbers close up", app.TrayMenu.Items.OfType<NativeMenuItem>().Count(i => !i.IsVisible) == 1); Shot("9d-dock-numbers", app.Dock);
+        Press(app.Dock, Key.D2, PhysicalKey.Digit2, RawInputModifiers.Control | RawInputModifiers.Alt); Pump(0.4); Check("key 2 is now the shelf, also with ⌃⌥ held", app.Panel?.View.Key == "shelf"); Press(app.Panel, Key.D1, PhysicalKey.Digit1, Ui.Cmd == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control); Pump(0.4); Check("⌘1 goes to the first tool", app.Panel?.View.Key == "clipboard"); app.ClosePanel(); ToolList.Show(app.S, "scan", true); app.ToolsChanged();
+
         p = Tool("color"); Drop(p, new() { Save(Landscape(1200, 700), "files", "landscape.png") }); Pump(1.5); Shot("4-colour");
         var pick = ((ColorView)p.View).Pick(); Pump(1, () => ScreenPick.Open.Count > 0); o = ScreenPick.Open[0]; o.MouseMove(new(420, 300)); Pump(0.2); Shot("4b-magnifier", o); o.MouseDown(new(420, 300), MouseButton.Left); o.MouseUp(new(420, 300), MouseButton.Left); Pump(1, () => pick.IsCompleted);
         var shot = MacCapture.Fake()[0].Image; int at = (600 * shot.Width + 840) * 4; var want = $"#{shot.Bgra[at + 2]:X2}{shot.Bgra[at + 1]:X2}{shot.Bgra[at]:X2}"; Check("picked colour is the pixel's, and copied", MacBoard.Text() == want && app.S.RecentColors[0] == want, MacBoard.Text() + " / " + want); app.ClosePanel();
@@ -465,10 +554,10 @@ static class MacTests
 
         Notice.Show(Read(Qr("https://creaps.com/kampanya", 300))[0]); Shot("7-qr-notice", CornerCard.Current);
         CornerCard.Current.Close();
-        UpdateNotice.Show(new MacUpdate.Release("0.0.6", "x", "", "", Loc.IsTr ? "Mac sürümü geldi.\n- Raf Finder ile çalışıyor\n- Daha hızlı pano" : "The Mac version is here.\n- The shelf works with Finder\n- Faster clipboard"), app.S); Shot("8-update", CornerCard.Current); var upd = CornerCard.Current; Notice.Show(Read(Qr("https://creaps.com/a", 300))[0]); Pump(0.2); Check("a QR card doesn't push the update card away", upd.IsVisible && CornerCard.Current != upd && CornerCard.Current.Position.Y < upd.Position.Y); CornerCard.Current.Close();
+        UpdateNotice.Show(new MacUpdate.Release("0.0.7", "x", "", "", Loc.IsTr ? "Mac sürümü geldi.\n- Raf Finder ile çalışıyor\n- Daha hızlı pano" : "The Mac version is here.\n- The shelf works with Finder\n- Faster clipboard"), app.S); Shot("8-update", CornerCard.Current); var upd = CornerCard.Current; Notice.Show(Read(Qr("https://creaps.com/a", 300))[0]); Pump(0.2); Check("a QR card doesn't push the update card away", upd.IsVisible && CornerCard.Current != upd && CornerCard.Current.Position.Y < upd.Position.Y); CornerCard.Current.Close();
         var elog = Path.Combine(AppPaths.Data, "error.log"); var before = File.Exists(elog) ? File.ReadAllText(elog) : null; var su = new Settings { Updating = "99.0.0" }; MacUpdate.AtStart(su); Check("a failed update is said once and skipped", su.Updating == "" && su.SkippedVersion == "99.0.0"); Shot("8b-update-failed", CornerCard.Current); CornerCard.Current.Close(); if (before == null) File.Delete(elog); else File.WriteAllText(elog, before); // only the expected line
         var other = Loc.IsTr ? "en" : "tr"; if (Environment.GetEnvironmentVariable("CREAPS_LANG") == null) { app.S.Language = other; app.LanguageChanged(); Check("language changes at once", Loc.Lang == other && app.Panel.View.Key == "settings"); Check("the menu bar keeps its one menu, in the new language", app.TrayMenu == menu && menu.Items.OfType<NativeMenuItem>().Last().Header == Loc.T("tray.quit")); app.ClosePanel(); }
-        foreach (var k in new[] { "clipboard", "scan", "shelf", "color", "settings" }) { var weak = Open(app, k); for (int i = 0; i < 6 && weak.IsAlive; i++) { Pump(0.3); GC.Collect(); GC.WaitForPendingFinalizers(); } Check("closed window is freed: " + k, !weak.IsAlive); }
+        foreach (var k in new[] { "clipboard", "scan", "shelf", "color", "snippets", "phone", "dictate", "settings" }) { var weak = Open(app, k); for (int i = 0; i < 6 && weak.IsAlive; i++) { Pump(0.3); GC.Collect(); GC.WaitForPendingFinalizers(); } Check("closed window is freed: " + k, !weak.IsAlive); }
         using var go = new ManualResetEventSlim(); MacThumbs.TestFinder = _ => { go.Wait(); return null; }; var kept = Open(app, "shelf"); Pump(0.3); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); Check("the closed shelf is freed although its icons never came", !kept.IsAlive); go.Set(); MacThumbs.TestFinder = null;
     }
 

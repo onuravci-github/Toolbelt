@@ -17,6 +17,7 @@
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>© 2026 Onur AVCI</string>
+  <key>NSMicrophoneUsageDescription</key><string>Toolbelt turns what you say into text while you dictate. The sound never leaves this Mac.</string>
   <!-- macOS asks when a file from these places is on the shelf; the Turkish texts are in tr.lproj -->
   <key>NSDesktopFolderUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Toolbelt shows a preview of the files you put on the shelf.</string>

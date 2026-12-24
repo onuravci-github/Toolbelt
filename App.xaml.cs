@@ -14,6 +14,7 @@ public partial class App : Application
 {
     public Settings S { get; private set; }
     public ClipboardStore Store { get; private set; }
+    public SnippetStore Snippets { get; private set; }
     public DockWindow Dock { get; private set; }
     public PanelWindow Panel { get; private set; }
     public TrayIcon Tray { get; private set; }
@@ -75,6 +76,7 @@ public partial class App : Application
     public void StartCore(bool showDock, bool system = true)
     {
         Store = new ClipboardStore(S);
+        Snippets = new SnippetStore();
         Store.ImageAdded += OnImageAdded;
         if (system)
         {
@@ -91,6 +93,7 @@ public partial class App : Application
             _watch.NearEdge += OnDragNearEdge;
             _watch.Released += OnDragReleased;
         }
+        SetUpDictation(system);
         Dock = new DockWindow(S);
         Dock.ToolClicked += k => OpenTool(k);
         Dock.SettingsClicked += () => OpenTool("settings");
@@ -127,13 +130,13 @@ public partial class App : Application
     /// <summary>
     /// Alt+Q is a plain toggle, independent of which window has the focus:
     /// a tool is open → close it; the dock is out (armed) → put it away; otherwise → bring the dock out and arm it
-    /// (keys 1-4 open a tool, Esc or a click elsewhere puts it away).
+    /// (1, 2, 3… open a tool, Esc or a click elsewhere puts it away).
     /// </summary>
     void OnHotkey()
     {
         RememberForeground();
         if (Panel != null) { ClosePanel(); PutDockAway(); Native.Focus(_prevForeground); return; }
-        if (S.HotkeyOpensLastTool) { OpenTool(string.IsNullOrEmpty(S.LastTool) ? "clipboard" : S.LastTool); return; }
+        if (S.HotkeyOpensLastTool) { OpenTool(ToolList.Last(S)); return; }
         if (Dock.IsVisible) { PutDockAway(); Native.Focus(_prevForeground); return; }
         Dock.ShowDock(activate: true);
     }
@@ -176,6 +179,9 @@ public partial class App : Application
         "scan" => new ScanView(),
         "shelf" => new ShelfView(),
         "color" => new ColorView(),
+        "snippets" => new SnippetsView(),
+        "phone" => new PhoneView(),
+        "dictate" => new DictateView(),
         _ => new SettingsView(),
     };
 
@@ -277,6 +283,19 @@ public partial class App : Application
     public async void UseClipItem(ClipItem it, bool paste)
     {
         if (!Store.CopyToClipboard(it)) { Panel?.Toast(Loc.T("clip.copyFailed")); return; }
+        await PasteBack(paste);
+    }
+
+    /// <summary>A ready text: pasted where the user was (or only copied). It doesn't go into the clipboard history.</summary>
+    public async void UseText(string text, bool paste = true)
+    {
+        if (!Store.SetTextQuiet(text.ReplaceLineEndings())) { Panel?.Toast(Loc.T("clip.copyFailed")); return; }
+        await PasteBack(paste);
+    }
+
+    /// <summary>Pastes what was just put on the clipboard into the window the user came from, when that is wanted.</summary>
+    async Task PasteBack(bool paste)
+    {
         if (!paste || !S.PasteDirectly || _prevForeground == IntPtr.Zero) { Panel?.Toast(Loc.T("common.copied")); return; }
         ClosePanel();
         // wait until the hotkey's modifiers are released, otherwise Ctrl+V arrives as Alt+Ctrl+V
@@ -286,11 +305,7 @@ public partial class App : Application
         Native.SendPaste();
     }
 
-    public void CopyText(string text)
-    {
-        Store.SetTextQuiet(text);
-        Panel?.Toast(Loc.T("common.copied"));
-    }
+    public void CopyText(string text) => Panel?.Toast(Loc.T(Store.SetTextQuiet(text) ? "common.copied" : "clip.copyFailed"));
 
     // ---------- automatic QR check on copied images ----------
 
@@ -329,7 +344,7 @@ public partial class App : Application
 
     void OnDragNearEdge(int downX, int downY)
     {
-        if (ShelfDragging) return;
+        if (ShelfDragging || !ToolList.IsShown(S, "shelf")) return;
         // a press that started on our own windows (moving the dock, a click in a tool) is not a drop
         if (Dock.IsVisible && Native.Contains(Native.WindowRect(Dock), downX, downY)) return;
         if (Panel != null && Native.Contains(Native.WindowRect(Panel), downX, downY)) return;
@@ -469,7 +484,7 @@ public partial class App : Application
     {
         var m = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         Item(m, Loc.T("tray.show"), ShowDockFromOutside);
-        foreach (var t in DockWindow.Tools) { var k = t.Key; Item(m, Loc.T(t.Name), () => OpenTool(k)); }
+        foreach (var t in ToolList.Shown(S)) { var k = t.Key; Item(m, Loc.T(t.Name), () => OpenTool(k)); }
         m.Items.Add(new Separator());
         AddPauseItems(m);
         Item(m, Loc.T("dock.settings"), () => OpenTool("settings"));
@@ -493,6 +508,7 @@ public partial class App : Application
     public void Quit()
     {
         ClosePanel(trim: false);
+        Dictation?.Cancel();
         S.Save();
         Shutdown();
     }

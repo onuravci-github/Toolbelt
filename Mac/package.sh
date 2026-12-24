@@ -22,12 +22,13 @@ done
 cp ../Assets/Toolbelt-512.png "$work/Toolbelt.iconset/icon_512x512.png"
 iconutil -c icns "$work/Toolbelt.iconset" -o "$work/Toolbelt.icns"
 
-# only for notarization: Apple's hardened runtime, and what .NET needs under it (compiling while running)
+# only for notarization: Apple's hardened runtime, what .NET needs under it (compiling while running), and the microphone
 cat > "$work/entitlements.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>com.apple.security.cs.allow-jit</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict></plist>
 PLIST
 
@@ -48,7 +49,9 @@ for arch in arm64 x64; do
   : > "$app/Contents/Resources/en.lproj/InfoPlist.strings"
   for k in Desktop Documents Downloads; do echo "NS${k}FolderUsageDescription = \"Toolbelt rafa koyduğun dosyaların önizlemesini gösterir.\";"; done > "$app/Contents/Resources/tr.lproj/InfoPlist.strings"
   for k in Removable Network; do echo "NS${k}VolumesUsageDescription = \"Toolbelt rafa koyduğun dosyaların önizlemesini gösterir.\";"; done >> "$app/Contents/Resources/tr.lproj/InfoPlist.strings"
+  echo "NSMicrophoneUsageDescription = \"Toolbelt sen konuşurken söylediklerini yazıya çevirir. Ses bu Mac'ten çıkmaz.\";" >> "$app/Contents/Resources/tr.lproj/InfoPlist.strings"
   plutil -lint "$app/Contents/Resources/tr.lproj/InfoPlist.strings"
+  ls "$app/Contents/MacOS/runtimes/macos-$arch/libwhisper.dylib"   # dictation needs it
   chmod +x "$app/Contents/MacOS/Toolbelt"
   # libraries first, then the app around them (Apple Silicon needs at least an ad-hoc signature)
   find "$app/Contents/MacOS" -name '*.dylib' -print0 | while IFS= read -r -d '' lib; do sign "$lib"; done

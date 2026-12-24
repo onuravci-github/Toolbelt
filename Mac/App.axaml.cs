@@ -17,6 +17,7 @@ public partial class App : Application
 {
     public Settings S { get; private set; }
     public ClipboardStore Store { get; private set; }
+    public SnippetStore Snippets { get; private set; }
     public DockWindow Dock { get; private set; }
     public PanelWindow Panel { get; private set; }
     public bool HotkeyOk { get; private set; } = true;
@@ -58,7 +59,7 @@ public partial class App : Application
             S.Save();
             life.Exit += (_, _) =>
             {
-                Hotkey.Clear(); _watch?.Dispose(); Store.OnExit();
+                Hotkey.Clear(); Hotkey.Clear(Hotkey.Dictate); Dictation?.Cancel(); _watch?.Dispose(); Store.OnExit();
                 // a system call that never came back must not keep the app (and an update) waiting
                 new Thread(() => { Thread.Sleep(3000); MacNative.ExitNow(0); }) { IsBackground = true }.Start();
                 MacNative.EndIfStuck();
@@ -81,6 +82,7 @@ public partial class App : Application
         _system = system;
         MenuTexts();
         Store = new ClipboardStore(S);
+        Snippets = new SnippetStore();
         Store.ImageAdded += OnImageAdded;
         if (system)
         {
@@ -88,7 +90,7 @@ public partial class App : Application
             Store.Watch();
             RegisterHotkey();
             // another keyboard layout may have the shortcut's letter on another key
-            MacNative.WatchKeyboardLayout(() => { if (!_hotkeyPaused && Keys.Find(S.HotkeyLetter, S.HotkeyKey) != _hotkeyCode) RegisterHotkey(); });
+            MacNative.WatchKeyboardLayout(() => { if (!_hotkeyPaused && Keys.Find(S.HotkeyLetter, S.HotkeyKey) != _hotkeyCode) { RegisterHotkey(); RegisterDictateHotkey(); } });
             if (S.StartWithWindows && LoginItem.Installed) Settings.ApplyStartup(true); // the app may have been moved
             SetupMenuBar();
             if (MacNative.Mac)
@@ -102,6 +104,7 @@ public partial class App : Application
             // Toolbelt can run for weeks; the check itself asks GitHub at most once a day (this constructor starts the timer)
             _ = new DispatcherTimer(TimeSpan.FromHours(3), DispatcherPriority.Background, (_, _) => _ = MacUpdate.Check(S, manual: false));
         }
+        SetUpDictation();
         Dock = new DockWindow(S);
         Dock.ToolClicked += OpenTool;
         Dock.SettingsClicked += () => OpenTool("settings");
@@ -141,14 +144,14 @@ public partial class App : Application
 
     /// <summary>
     /// ⌃⌥Q is a plain toggle, whatever window has the focus: a tool is open → close it and put the dock away; the dock is
-    /// out → put it away; otherwise → bring the dock out (keys 1-4 open a tool, Esc puts it away).
+    /// out → put it away; otherwise → bring the dock out (1, 2, 3… open a tool, Esc puts it away).
     /// </summary>
     internal void OnHotkey()
     {
         if (ScreenPick.Open.Count > 0) return;
         RememberApp();
         if (Panel != null) { ClosePanel(); PutDockAway(); MacNative.ActivateNow(_previous); return; }
-        if (S.HotkeyOpensLastTool) { OpenTool(string.IsNullOrEmpty(S.LastTool) ? "clipboard" : S.LastTool); return; }
+        if (S.HotkeyOpensLastTool) { OpenTool(ToolList.Last(S)); return; }
         if (Dock.IsVisible) { PutDockAway(); MacNative.ActivateNow(_previous); return; }
         Dock.ShowDock(activate: true);
     }
@@ -205,6 +208,9 @@ public partial class App : Application
         "scan" => new ScanView(),
         "shelf" => new ShelfView(),
         "color" => new ColorView(),
+        "snippets" => new SnippetsView(),
+        "phone" => new PhoneView(),
+        "dictate" => new DictateView(),
         _ => new SettingsView(),
     };
 
@@ -289,6 +295,19 @@ public partial class App : Application
     public async void UseClipItem(ClipItem it, bool paste = true)
     {
         if (!Store.CopyToClipboard(it)) { Panel?.Toast(Loc.T("clip.copyFailed")); return; }
+        await PasteBack(paste);
+    }
+
+    /// <summary>A ready text: pasted where the user was (or only copied). It doesn't go into the clipboard history.</summary>
+    public async void UseText(string text, bool paste = true)
+    {
+        if (!Store.SetTextQuiet(text.ReplaceLineEndings("\n"))) { Panel?.Toast(Loc.T("clip.copyFailed")); return; }
+        await PasteBack(paste);
+    }
+
+    /// <summary>Pastes what was just put on the clipboard into the app the user came from, when that is wanted and allowed.</summary>
+    async Task PasteBack(bool paste)
+    {
         if (!paste || !S.PasteDirectly || _previous == null || !MacNative.CanPaste) { Panel?.Toast(Loc.T("common.copied")); return; }
         ClosePanel();
         // wait until the shortcut's modifiers are released, otherwise ⌘V arrives as ⌃⌥⌘V
@@ -328,7 +347,7 @@ public partial class App : Application
 
     void OnDragNearEdge(int downX, int downY)
     {
-        if (ShelfDragging) return;
+        if (ShelfDragging || !ToolList.IsShown(S, "shelf")) return;
         // a press that started on our own windows (moving the dock, a click in a tool) is not a drop
         if (Dock.IsVisible && Placement.Contains(Dock.ScreenRect, downX, downY) || Panel != null && Placement.Contains(Panel.ScreenRect, downX, downY)) return;
         if (_catcher == null)
@@ -431,7 +450,10 @@ public partial class App : Application
         _menuBarTexts();
     }
 
-    Action _menuBarTexts;
+    Action _menuBarTexts, _menuBarTools;
+
+    /// <summary>A tool was shown or hidden in the settings.</summary>
+    public void ToolsChanged() { Dock.Refresh(); _menuBarTools?.Invoke(); RegisterDictateHotkey(); }
 
     NativeMenu MenuBarMenu()
     {
@@ -449,7 +471,11 @@ public partial class App : Application
         };
         var menu = new NativeMenu();
         menu.Add(show);
-        foreach (var t in DockWindow.Tools) menu.Add(I(() => Loc.T(t.Name), () => OpenTool(t.Key)));
+        // hidden tools stay in the one menu, only not visible
+        var tools = ToolList.All.Select(t => (t.Key, Item: I(() => Loc.T(t.Name), () => OpenTool(t.Key)))).ToList();
+        _menuBarTools = () => { foreach (var (key, item) in tools) item.IsVisible = ToolList.IsShown(S, key); };
+        _menuBarTools();
+        foreach (var t in tools) menu.Add(t.Item);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(pause);
         var settings = I(() => Loc.T("mac.settings"), () => OpenTool("settings"));

@@ -22,6 +22,7 @@ public sealed class SettingsView : ToolView
     TextBlock _hotkeyText, _hotkeyStatus, _diskText;
     Border _hotkeyBox;
     bool _recording;
+    public override bool TakesKeys => _recording;
     int _tab = NextTab;
     ScrollViewer _scroll;
     DispatcherTimer _watch;
@@ -63,6 +64,11 @@ public sealed class SettingsView : ToolView
         _sp.Children.Add(_hotkeyStatus);
         Status(AppRef.HotkeyOk ? "" : Loc.T("settings.hotkey.inUse"));
         Row(Loc.T("settings.hotkeyAction"), null, Ui.Dropdown(new[] { Loc.T("settings.hotkeyAction.dock"), Loc.T("settings.hotkeyAction.last") }, S.HotkeyOpensLastTool ? 1 : 0, i => { S.HotkeyOpensLastTool = i == 1; S.Save(); }, 140));
+        Row(Loc.T("settings.dockKeys"), Loc.T("settings.dockKeys.desc"), Ui.Toggle(S.DockKeys, v => { S.DockKeys = v; S.Save(); AppRef.Dock.Refresh(); }));
+        Row(Loc.T("settings.tools"), Loc.T("settings.tools.desc"), new Panel());
+        _tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        _sp.Children.Add(_tools);
+        PaintTools();
         Row(Loc.T("settings.edge"), null, Ui.Segmented(new[] { Loc.T("dock.edge.left"), Loc.T("dock.edge.bottom"), Loc.T("dock.edge.right") },
             S.Edge switch { DockEdge.Left => 0, DockEdge.Bottom => 1, _ => 2 }, i => AppRef.Dock.SetEdge(i switch { 0 => DockEdge.Left, 1 => DockEdge.Bottom, _ => DockEdge.Right })));
         Row(Loc.T("settings.startup"), LoginItem.Installed || !MacNative.Mac ? Loc.T("settings.startup.desc") : Loc.T("mac.startup.move"), LoginItem.Installed || !MacNative.Mac
@@ -71,6 +77,31 @@ public sealed class SettingsView : ToolView
             i => { S.Language = i switch { 1 => "en", 2 => "tr", _ => "" }; S.Save(); Dispatcher.UIThread.Post(AppRef.LanguageChanged); }, 150));
         Permissions();
         AboutBlock();
+    }
+
+    WrapPanel _tools;
+
+    /// <summary>The tools as chips: a click takes one off the dock or puts it back.</summary>
+    void PaintTools()
+    {
+        _tools.Children.Clear();
+        foreach (var t in ToolList.All)
+        {
+            bool on = ToolList.IsShown(S, t.Key);
+            var chip = Ui.Clickable(Ui.Row(6, Ui.Icon(t.Icon, 15, Ui.B(on ? "Lavender" : "TextFaint"), 1.9), Ui.Text(Loc.T(t.Name), 13, Ui.B(on ? "Text" : "TextFaint"))), () =>
+            {
+                if (!ToolList.Show(S, t.Key, !on)) { Panel.Toast(Loc.T("settings.tools.last")); return; }
+                S.Save();
+                AppRef.ToolsChanged();
+                PaintTools();
+            }, Loc.T(on ? "settings.tools.hide" : "settings.tools.show"), 8, Ui.B(on ? "AccentSoft" : "Bg0"));
+            chip.Height = 30;
+            chip.Padding = new Thickness(9, 0, 10, 0);
+            chip.Margin = new Thickness(0, 0, 6, 6);
+            chip.BorderThickness = new Thickness(1);
+            chip.BorderBrush = Ui.B(on ? "Accent" : "Line");
+            _tools.Children.Add(chip);
+        }
     }
 
     /// <summary>What macOS allows Toolbelt to do; the ticks follow what is switched in System Settings.</summary>

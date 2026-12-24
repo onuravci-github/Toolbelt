@@ -15,7 +15,7 @@ public sealed class TrayIcon : IDisposable
     const int WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205;
     const int NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
     const int NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4;
-    const int HOTKEY_ID = 0x5442;
+    const int HOTKEY_ID = 0x5442, DICTATE_ID = 0x5443;
     public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_WIN = 8, MOD_NOREPEAT = 0x4000;
 
     readonly HwndSource _src;
@@ -27,6 +27,7 @@ public sealed class TrayIcon : IDisposable
     public event Action Click;
     public event Action MenuRequested;
     public event Action HotkeyPressed;
+    public event Action DictatePressed;
     public event Action ClipboardChanged;
 
     public TrayIcon(string tip)
@@ -69,6 +70,13 @@ public sealed class TrayIcon : IDisposable
         return _hotkey;
     }
 
+    /// <summary>The dictation's own hotkey; key 0 gives it back. Returns false if another app is using it.</summary>
+    public bool RegisterDictate(uint mods, uint vk)
+    {
+        UnregisterHotKey(_src.Handle, DICTATE_ID);
+        return vk == 0 || RegisterHotKey(_src.Handle, DICTATE_ID, mods | MOD_NOREPEAT, vk);
+    }
+
     public void PauseHotkey() { if (_hotkey) { UnregisterHotKey(_src.Handle, HOTKEY_ID); _hotkey = false; } }
 
     /// <summary>Starts listening for clipboard changes.</summary>
@@ -89,6 +97,11 @@ public sealed class TrayIcon : IDisposable
         else if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
         {
             HotkeyPressed?.Invoke();
+            handled = true;
+        }
+        else if (msg == WM_HOTKEY && wParam.ToInt32() == DICTATE_ID)
+        {
+            DictatePressed?.Invoke();
             handled = true;
         }
         else if (msg == WM_CLIPBOARDUPDATE)

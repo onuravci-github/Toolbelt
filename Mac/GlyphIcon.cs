@@ -61,6 +61,7 @@ public sealed class GlyphIcon : Control
         [Ui.GInfo] = Circle + " M12,11 V16.5 M12,7.6 H12.1",
         [Ui.GChevron] = "M5,9 L12,16 L19,9",
         [Ui.GLock] = "M6,11 H18 V20 H6 Z M8,11 V8 A4,4 0 0 1 16,8 V11",
+        [Ui.GEdit] = "M4,20 L5,15.5 L16,4.5 L19.5,8 L8.5,19 Z M13.5,7 L17,10.5",
         [Ui.GBack] = "M15.5,5 L8.5,12 L15.5,19",
         [Ui.GDownload] = "M12,4 V15 M7,10.5 L12,15.5 L17,10.5 M5,20 H19",
     };

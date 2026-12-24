@@ -177,7 +177,7 @@ public sealed class ShelfView : ToolView
         var m = new ContextMenu();
         void Add(string t, Action a) { var mi = new MenuItem { Header = t }; mi.Click += (_, _) => a(); m.Items.Add(mi); }
         Add(Loc.T("common.open"), () => Notice.Open(path));
-        Add(Loc.T("shelf.reveal"), () => RevealOne(path));
+        Add(Loc.T("shelf.reveal"), () => Files.Reveal(path));
         Add(Loc.T("shelf.copyPath"), () => AppRef.CopyText(path));
         m.Items.Add(new Separator());
         Add(Loc.T("shelf.remove"), () => AppRef.RemoveFromShelf(new[] { path }));
@@ -470,13 +470,7 @@ public sealed class ShelfView : ToolView
     {
         var list = Paths(all: false);
         if (list.Count == 0) return;
-        RevealOne(list[0]);
-    }
-
-    static void RevealOne(string path)
-    {
-        try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
-        catch (Exception ex) { App.LogError(ex); }
+        Files.Reveal(list[0]);
     }
 
     void CopyFiles()

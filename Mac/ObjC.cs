@@ -159,6 +159,17 @@ public static class ObjC
         call((IntPtr)(&b));
     }
 
+    /// <summary>Calls a method that wants a completion block whose answer isn't needed (whatever its arguments are).</summary>
+    public static unsafe void IgnoreAnswer(Action<IntPtr> call)
+    {
+        NativeLibrary.TryLoad("/usr/lib/libSystem.B.dylib", out var sys);
+        var i = (BlockInfo*)NativeMemory.AllocZeroed((nuint)sizeof(BlockInfo)); // kept: the copied block points to it
+        i->Size = (nuint)sizeof(Block);
+        var b = new Block { Isa = NativeLibrary.GetExport(sys, "_NSConcreteStackBlock"), Invoke = (IntPtr)(delegate* unmanaged<IntPtr, void>)&Nothing, Info = i };
+        call((IntPtr)(&b));
+    }
+    [UnmanagedCallersOnly] static void Nothing(IntPtr block) { }
+
     [UnmanagedCallersOnly]
     static unsafe void Answer(IntPtr block, IntPtr result, IntPtr error)
     {

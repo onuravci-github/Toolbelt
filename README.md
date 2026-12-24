@@ -4,15 +4,15 @@
 
 **English** · [Türkçe](README.tr.md)
 
-Toolbelt is a small dock on the edge of your screen with four everyday tools: clipboard history, a QR and text scanner,
-a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, and it is gone again when you are done.
+Toolbelt is a small dock on the edge of your screen with seven everyday tools: clipboard history, a QR and text scanner,
+a shelf for files, a colour picker, snippets, phone transfer and dictation. Press **Alt+Q** anywhere, pick a tool, and it is gone again when you are done.
 
 ![Clipboard](docs/en-1-clipboard.png)
 
 ## Features
 
 - **One shortcut, one dock** – Alt+Q slides the dock out of the screen edge (right, left or bottom; drag it to move it).
-  Click a tool or press 1–4; Alt+Q again puts everything away. A tool window fits its content and closes when you click
+  Click a tool or press its number (1, 2, 3…); choose in Settings which tools are on the dock, and the numbers close up. Alt+Q again puts everything away. A tool window fits its content and closes when you click
   elsewhere (the shelf stays open, so you can drag files in from other windows). The dock is the only navigation: no tabs, no main window.
 - **Clipboard** – copied text, links, files and images are kept as a history:
   - images side by side as thumbnails, text and links as quiet rows; click an image for a large preview;
@@ -34,6 +34,14 @@ a shelf for files and a colour picker. Press **Alt+Q** anywhere, pick a tool, an
 - **Colour** – pick any pixel on the screen with a magnifier (HEX, RGB, HSL, recent colours), or pull the 10 main
   colours – a theme – out of the whole screen, an area or an image, with how much of the area each one covers.
   Copy one code, all of them, CSS variables or JSON, or save the palette as a PNG.
+- **Snippets** – texts you use often (address, IBAN, a usual reply): write one once, then open the list and click it to
+  paste it where you were. Nothing listens to your keyboard; the texts are kept in `snippets.json` on your computer.
+- **Phone** – scan the QR code with your phone's camera and a page opens in its browser, no app needed: send photos, files
+  and text to the computer (*Downloads\Toolbelt*) and download the files you put out for it. It goes straight over your own
+  Wi-Fi, not over the internet and not encrypted, so use it on a network you trust. The page has a new secret address every
+  time and is gone when you close the window.
+- **Dictate** – press Alt+W, speak, press it again: what you said is written where you are. A speech model (Whisper, 181 or
+  547 MB) is downloaded once from Hugging Face; after that it works without the internet and your voice never leaves the computer.
 - **English / Türkçe** – picked from your Windows language on first start; change it in Settings.
 
 ![Image preview](docs/en-2-preview.png)
@@ -104,6 +112,7 @@ Or by hand: `dotnet build Toolbelt.csproj -c Release`.
 ## Third-party components
 
 - [ZXing.Net](https://github.com/micjahn/ZXing.Net) – QR and 2D code reading and creation (Apache License 2.0).
+- [Whisper.net](https://github.com/sandrohanea/whisper.net) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) – speech recognition (MIT License); the models are OpenAI's Whisper (MIT License).
 - Text reading uses the OCR engine built into Windows (`Windows.Media.Ocr`); which languages it reads depends on the
   languages installed in Windows.
 - The installer is the Creaps Installer.

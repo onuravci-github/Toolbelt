@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Toolbelt</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0e0f1d; color: #eceaf8; font: 16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; padding: max(22px, env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom)); max-width: 560px; margin: auto; }
+  h1 { font-size: 22px; margin-bottom: 2px; }
+  h2 { font-size: 14px; color: #c9bbff; margin: 28px 0 10px; }
+  .dim { color: #a3a1c4; font-size: 14px; }
+  .big { display: block; width: 100%; padding: 17px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #9a7dff, #7450f0); color: #fff; font: 600 17px/1.3 inherit; font-family: inherit; text-align: center; }
+  .big:active { background: #7450f0; }
+  .quiet { padding: 10px 16px; border: 1px solid #3a3b62; border-radius: 10px; background: #1b1c33; color: #eceaf8; font: inherit; font-size: 15px; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  input:focus-visible + .big, .quiet:focus-visible, .row:focus-visible, textarea:focus-visible { outline: 2px solid #c9bbff; outline-offset: 2px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 14px; margin-bottom: 8px; border-radius: 12px; background: #1b1c33; color: inherit; text-decoration: none; position: relative; overflow: hidden; }
+  a.row:active { background: #25264a; }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side { color: #a3a1c4; font-size: 14px; flex: none; }
+  .ok { color: #3ddc97; } .bad { color: #ff7d95; }
+  .bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #9a7dff; transform-origin: left; transform: scaleX(0); }
+  textarea { width: 100%; min-height: 84px; padding: 12px 14px; border: 1px solid #3a3b62; border-radius: 12px; background: #14152a; color: inherit; font: inherit; resize: vertical; }
+  .end { text-align: right; margin-top: 8px; }
+  #text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; padding: 12px 14px; border-radius: 12px; background: #1b1c33; max-height: 220px; overflow: auto; }
+  #off { display: none; padding: 12px 14px; border-radius: 12px; background: #3a1c2b; color: #ffd3dc; margin-bottom: 18px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body data-sent="{{phone.page.sent}}" data-failed="{{phone.page.failed}}" data-full="{{phone.page.full}}" data-copied="{{common.copied}}" data-copy="{{common.copy}}">
+<div id="off" role="alert">{{phone.page.off}}</div>
+<h1>Toolbelt</h1>
+<p class="dim">{{phone.page.about}}</p>
+
+<h2>{{phone.page.send}}</h2>
+<input type="file" id="pick" multiple>
+<label for="pick" class="big">{{phone.page.choose}}</label>
+<div id="up" style="margin-top:12px" aria-live="polite"></div>
+
+<h2>{{phone.page.write}}</h2>
+<textarea id="msg" placeholder="{{phone.page.placeholder}}" aria-label="{{phone.page.write}}"></textarea>
+<div class="end"><button class="quiet" id="sendText">{{phone.page.sendText}}</button></div>
+
+<h2>{{phone.page.get}}</h2>
+<div id="textBox" hidden><div id="text"></div><div class="end" style="margin-bottom:12px"><button class="quiet" id="copy">{{common.copy}}</button></div></div>
+<div id="files"></div>
+<p class="dim" id="none">{{phone.page.none}}</p>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id), words = document.body.dataset;
+const size = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+
+// ---- phone to computer: one after another, so a phone doesn't choke on fifty photos
+const queue = []; let busy = false;
+$('pick').onchange = e => {
+  for (const f of e.target.files) {
+    const row = document.createElement('div'); row.className = 'row';
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = f.name;
+    const side = document.createElement('span'); side.className = 'side'; side.textContent = size(f.size);
+    const bar = document.createElement('span'); bar.className = 'bar';
+    row.append(name, side, bar); $('up').prepend(row);
+    queue.push({ f, side, bar });
+  }
+  e.target.value = '';
+  next();
+};
+function next() {
+  if (busy) return;
+  const j = queue.shift(); if (!j) return;
+  busy = true;
+  const x = new XMLHttpRequest();
+  x.open('POST', 'up?name=' + encodeURIComponent(j.f.name));
+  x.upload.onprogress = e => { if (e.lengthComputable) { const p = e.loaded / e.total; j.bar.style.transform = `scaleX(${p})`; j.side.textContent = Math.floor(p * 100) + '%'; } };
+  x.onloadend = () => {
+    const ok = x.status === 200;
+    j.side.textContent = ok ? words.sent : x.status === 507 ? words.full : words.failed;
+    j.side.className = 'side ' + (ok ? 'ok' : 'bad'); j.bar.style.transform = 'scaleX(0)';
+    busy = false; next();
+  };
+  x.send(j.f);
+}
+addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+
+$('sendText').onclick = async () => {
+  const t = $('msg').value, b = $('sendText'), was = b.textContent; if (!t.trim()) return $('msg').focus();
+  let ok = false; try { ok = (await fetch('text', { method: 'POST', body: t })).ok; } catch { }
+  if (ok) $('msg').value = '';
+  b.textContent = ok ? words.sent : words.failed; setTimeout(() => b.textContent = was, 1800);
+};
+
+// ---- computer to phone
+let last = '';
+async function look() {
+  try {
+    const r = await fetch('list'); if (!r.ok) throw 0;
+    const now = await r.text(); $('off').style.display = 'none';
+    if (now !== last) {
+      last = now; const d = JSON.parse(now); $('files').replaceChildren();
+      for (const f of d.files) {
+        const a = document.createElement('a'); a.className = 'row'; a.href = 'f/' + f.id + '/' + encodeURIComponent(f.name); a.download = f.name;
+        const n = document.createElement('span'); n.className = 'name'; n.textContent = f.name;
+        const s = document.createElement('span'); s.className = 'side'; s.textContent = size(f.size) + '  ↓';
+        a.append(n, s); $('files').append(a);
+      }
+      $('text').textContent = d.text; $('textBox').hidden = !d.text; $('none').hidden = d.files.length > 0 || !!d.text;
+    }
+  } catch { if (!busy) $('off').style.display = 'block'; }
+  setTimeout(look, 2000);
+}
+look();
+
+// the page is not https, so the modern clipboard is not available: select and copy
+$('copy').onclick = () => {
+  const s = getSelection(), r = document.createRange(); r.selectNodeContents($('text')); s.removeAllRanges(); s.addRange(r);
+  const ok = document.execCommand('copy'); if (ok) s.removeAllRanges();
+  $('copy').textContent = ok ? words.copied : words.copy; setTimeout(() => $('copy').textContent = words.copy, 1500);
+};
+</script>
+</body>
+</html>

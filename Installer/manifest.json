@@ -1,11 +1,11 @@
 {
   "id": "Creaps.Toolbelt",
   "name": "Toolbelt",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "exe": "Toolbelt.exe",
   "description": {
-    "en": "Clipboard history, QR and text scan, a file shelf and a colour picker on one shortcut.",
-    "tr": "Pano geçmişi, QR ve yazı tarama, dosya rafı ve renk seçici tek kısayolda."
+    "en": "Clipboard history, scanning, a file shelf, colours, snippets, phone transfer and dictation on one shortcut.",
+    "tr": "Pano geçmişi, tarama, dosya rafı, renk, hazır metinler, telefona aktarma ve sesle yazma tek kısayolda."
   },
   "icon": "../app.ico",
   "runtime": "net10-desktop",

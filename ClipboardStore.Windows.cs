@@ -157,10 +157,10 @@ public sealed partial class ClipboardStore
     }
 
     /// <summary>Puts text on the clipboard without adding it to history twice.</summary>
-    public void SetTextQuiet(string text)
+    public bool SetTextQuiet(string text)
     {
         _ignoreUntil = DateTime.Now.AddMilliseconds(400);
-        try { Clipboard.SetText(text); } catch (Exception ex) { App.LogError(ex); }
+        try { Clipboard.SetText(text); return true; } catch (Exception ex) { App.LogError(ex); return false; }
     }
 
     /// <summary>Puts an image on the clipboard without adding it to history or triggering the QR check.</summary>

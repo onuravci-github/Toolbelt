@@ -49,6 +49,10 @@ public sealed class Settings
     public int AnchorY { get; set; }
     /// <summary>The hotkey opens the last used tool directly (otherwise only the dock).</summary>
     public bool HotkeyOpensLastTool { get; set; }
+    /// <summary>Tools taken off the dock (<see cref="ToolList"/>). A tool that is new in an update is shown.</summary>
+    public List<string> HiddenTools { get; set; } = new();
+    /// <summary>1, 2, 3… open the tools while the dock is out; the numbers are shown on it.</summary>
+    public bool DockKeys { get; set; } = true;
     public bool StartWithWindows { get; set; }
 
     // clipboard
@@ -71,6 +75,22 @@ public sealed class Settings
     public bool ScanOnOpen { get; set; } = true;
     /// <summary>Windows OCR language tag ("tr", "en-US"…); "" = automatic (Turkish when wanted and installed).</summary>
     public string OcrLanguage { get; set; } = "";
+
+    // dictate
+    /// <summary>"small" (quick) or "turbo" (more exact).</summary>
+    public string DictateModel { get; set; } = "small";
+    /// <summary>"" = the app's language, "tr", "en" or "auto".</summary>
+    public string DictateLanguage { get; set; } = "";
+#if MAC
+    /// <summary>Starts and ends a dictation: ⌃⌥W.</summary>
+    public uint DictateMods { get; set; } = 1 | 2;
+    public uint DictateKey { get; set; } = 13;
+    public string DictateLetter { get; set; } = "w";
+#else
+    /// <summary>Starts and ends a dictation: Alt+W.</summary>
+    public uint DictateMods { get; set; } = 1;
+    public uint DictateKey { get; set; } = 0x57;
+#endif
 
     // shelf
     public bool ShelfKeep { get; set; } = true;

@@ -9,17 +9,9 @@ using System.Windows.Shapes;
 
 namespace Toolbelt;
 
-/// <summary>The small floating rail on the screen edge: four tools and the settings gear. It never takes focus by a click.</summary>
+/// <summary>The small floating rail on the screen edge: the tools and the settings gear. It never takes focus by a click.</summary>
 public sealed class DockWindow : Window
 {
-    public static readonly (string Key, string Icon, string Name)[] Tools =
-    {
-        ("clipboard", Icons.Clipboard, "tool.clipboard"),
-        ("scan", Icons.Scan, "tool.scan"),
-        ("shelf", Icons.Shelf, "tool.shelf"),
-        ("color", Icons.Drop, "tool.color"),
-    };
-
     const double Margin0 = 10; // room for the shadow and the glow
     readonly Settings _s;
     readonly Border _rail;
@@ -73,7 +65,7 @@ public sealed class DockWindow : Window
         _rail.MouseRightButtonUp += (_, e) => { ShowMenu(); e.Handled = true; };
         DragEnter += OnDragOver;
         DragOver += OnDragOver;
-        DragLeave += (_, _) => _buttons["shelf"].SetDropHover(false);
+        DragLeave += (_, _) => ShelfHover(false);
         Drop += OnDrop;
         KeyDown += OnKeyDown;
         // shown with the shortcut and nothing opened: clicking elsewhere puts it away again
@@ -85,17 +77,19 @@ public sealed class DockWindow : Window
     public void Build()
     {
         _stack.Children.Clear();
+        var badges = _buttons.ToDictionary(b => b.Key, b => b.Value.Count);
         _buttons.Clear();
         _stack.Orientation = Horizontal ? Orientation.Horizontal : Orientation.Vertical;
         _rail.HorizontalAlignment = _s.Edge switch { DockEdge.Left => HorizontalAlignment.Left, DockEdge.Right => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
         _rail.VerticalAlignment = _s.Edge == DockEdge.Bottom ? VerticalAlignment.Bottom : VerticalAlignment.Center;
         int n = 1;
-        foreach (var t in Tools)
+        foreach (var t in ToolList.Shown(_s))
         {
             var b = new ToolButton(t.Key, t.Icon, Loc.T(t.Name), n++, _s.Edge);
             b.Click += () => ToolClicked?.Invoke(t.Key);
             _buttons[t.Key] = b;
             _stack.Children.Add(b);
+            if (badges.TryGetValue(t.Key, out int count)) b.SetBadge(count);
         }
         _stack.Children.Add(new Border
         {
@@ -117,6 +111,23 @@ public sealed class DockWindow : Window
     {
         _active = key;
         foreach (var kv in _buttons) kv.Value.SetActive(kv.Key == key);
+        ShowNumbers();
+    }
+
+    /// <summary>The number keys are written on the tools while they work: the dock has the keyboard, or a tool is open (Alt + number).</summary>
+    void ShowNumbers()
+    {
+        bool on = _s.DockKeys && (Armed || _active != null);
+        foreach (var b in _buttons.Values) b.ShowNumber(on);
+    }
+
+    /// <summary>Tools were shown or hidden, or the number keys switched on or off.</summary>
+    public void Refresh()
+    {
+        Build();
+        UpdateLayout();
+        Place();
+        Moved?.Invoke();
     }
 
     public void SetBadge(string key, int count)
@@ -182,15 +193,16 @@ public sealed class DockWindow : Window
         }
         if (activate)
         {
-            // normally the dock never takes the focus; brought out with the shortcut it does, so 1-4 and Esc work
+            // normally the dock never takes the focus; brought out with the shortcut it does, so 1, 2, 3… and Esc work
             Armed = true;
             Native.SetNoActivate(this, false);
             Activate(); Native.ForceForeground(this); Focus();
             foreach (var b in _buttons.Values) b.Pulse();
+            ShowNumbers();
         }
     }
 
-    /// <summary>Brought out by the shortcut and listening for 1-4 / Esc.</summary>
+    /// <summary>Brought out by the shortcut and listening for 1, 2, 3… / Esc.</summary>
     public bool Armed { get; private set; }
 
     public void Disarm()
@@ -198,6 +210,7 @@ public sealed class DockWindow : Window
         if (!Armed) return;
         Armed = false;
         Native.SetNoActivate(this, true);
+        ShowNumbers();
     }
 
     /// <summary>Slides back into the edge, then hides.</summary>
@@ -260,9 +273,16 @@ public sealed class DockWindow : Window
 
     void OnKeyDown(object sender, KeyEventArgs e)
     {
-        int i = e.Key switch { Key.D1 or Key.NumPad1 => 0, Key.D2 or Key.NumPad2 => 1, Key.D3 or Key.NumPad3 => 2, Key.D4 or Key.NumPad4 => 3, _ => -1 };
-        if (i >= 0) { ToolClicked?.Invoke(Tools[i].Key); e.Handled = true; }
+        // Alt may still be down from Alt+Q: Alt+1 is the same as 1
+        if (ToolList.AtNumber(_s, Digit(e)) is { } key) { ToolClicked?.Invoke(key); e.Handled = true; }
         else if (e.Key == Key.Escape) { EscapePressed?.Invoke(); e.Handled = true; }
+    }
+
+    /// <summary>The number of a digit key (also with Alt held, also on the number pad), or 0.</summary>
+    public static int Digit(KeyEventArgs e)
+    {
+        var k = e.Key == Key.System ? e.SystemKey : e.Key;
+        return k is >= Key.D1 and <= Key.D9 ? k - Key.D0 : k is >= Key.NumPad1 and <= Key.NumPad9 ? k - Key.NumPad0 : 0;
     }
 
     public event Action EscapePressed;
@@ -271,16 +291,18 @@ public sealed class DockWindow : Window
 
     void OnDragOver(object sender, DragEventArgs e)
     {
-        bool files = e.Data.GetDataPresent(DataFormats.FileDrop);
+        bool files = _buttons.ContainsKey("shelf") && e.Data.GetDataPresent(DataFormats.FileDrop);
         e.Effects = files ? DragDropEffects.Link | DragDropEffects.Copy : DragDropEffects.None;
-        _buttons["shelf"].SetDropHover(files);
+        ShelfHover(files);
         e.Handled = true;
     }
 
+    void ShelfHover(bool on) { if (_buttons.TryGetValue("shelf", out var b)) b.SetDropHover(on); }
+
     void OnDrop(object sender, DragEventArgs e)
     {
-        _buttons["shelf"].SetDropHover(false);
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) FilesDropped?.Invoke(f);
+        ShelfHover(false);
+        if (_buttons.ContainsKey("shelf") && e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) FilesDropped?.Invoke(f);
         e.Handled = true;
     }
 
@@ -293,6 +315,7 @@ public sealed class DockWindow : Window
         readonly Border _badge, _num;
         readonly TextBlock _badgeText;
         bool _active, _hover, _drop;
+        public int Count { get; private set; }
         public event Action Click;
 
         public ToolButton(string key, string icon, string name, int number, DockEdge edge)
@@ -340,11 +363,11 @@ public sealed class DockWindow : Window
                 Padding = new Thickness(3, 0, 3, 1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 0, 0, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false,
             };
-            var nt = Ui.Text(number.ToString(), 8, Ui.B("TextDim"), FontWeights.SemiBold);
+            var nt = Ui.Text(number.ToString(), 9, Ui.B("Lavender"), FontWeights.Bold);
             nt.HorizontalAlignment = HorizontalAlignment.Center;
             _num = new Border
             {
-                Child = nt, Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = Ui.B("Bg0"),
+                Child = nt, Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Background = Ui.B("Bg0"),
                 BorderBrush = Ui.B("Line2"), BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 0),
                 Visibility = Visibility.Collapsed, IsHitTestVisible = false,
@@ -352,6 +375,7 @@ public sealed class DockWindow : Window
             Children.Add(_pointer);
             Children.Add(_tile);
             Children.Add(_badge);
+            Children.Add(_num);
 
             MouseEnter += (_, _) => { _hover = true; Paint(); };
             MouseLeave += (_, _) => { _hover = false; Paint(); };
@@ -361,10 +385,12 @@ public sealed class DockWindow : Window
         }
 
         public void SetActive(bool on) { _active = on; Paint(); }
+        public void ShowNumber(bool on) => _num.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         public void SetDropHover(bool on) { _drop = on; Paint(); }
 
         public void SetBadge(int n)
         {
+            Count = n;
             _badge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
             _badgeText.Text = n > 99 ? "99+" : n.ToString();
         }

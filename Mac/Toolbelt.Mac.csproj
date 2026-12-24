@@ -32,12 +32,22 @@
     <PackageReference Include="ZXing.Net" Version="0.16.10" />
   </ItemGroup>
 
+  <!-- speech recognition (Whisper.net and whisper.cpp, MIT). The package holds its libraries for every system: only the Mac's are taken,
+       and only one kind of Mac's when the app is packed. They stay files of their own beside the single-file app -->
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" ExcludeAssets="all" GeneratePathProperty="true" />
+    <None Condition="'$(RuntimeIdentifier)' != 'osx-x64'" Include="$(PkgWhisper_net_Runtime)\build\macos-arm64\*.dylib" Link="runtimes\macos-arm64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Condition="'$(RuntimeIdentifier)' != 'osx-arm64'" Include="$(PkgWhisper_net_Runtime)\build\macos-x64\*.dylib" Link="runtimes\macos-x64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <!-- shared with Windows -->
   <ItemGroup>
-    <Compile Include="..\GlobalUsings.cs;..\AppPaths.cs;..\Settings.cs;..\ClipboardStore.cs;..\UpdateCheck.cs;..\Icons.cs;..\Placement.cs" LinkBase="Shared" />
-    <Compile Include="..\Localization\Loc.cs;..\Tools\Recognize.cs;..\Tools\Palette.cs;..\Tools\ColorText.cs" LinkBase="Shared" />
+    <Compile Include="..\GlobalUsings.cs;..\AppPaths.cs;..\Settings.cs;..\ClipboardStore.cs;..\UpdateCheck.cs;..\Icons.cs;..\Placement.cs;..\ToolList.cs;..\Snippets.cs" LinkBase="Shared" />
+    <Compile Include="..\Localization\Loc.cs;..\Tools\Recognize.cs;..\Tools\OcrMarks.cs;..\Tools\PhoneServer.cs;..\Tools\Dictation.cs;..\Tools\Palette.cs;..\Tools\ColorText.cs" LinkBase="Shared" />
     <EmbeddedResource Include="..\Localization\Strings.en.txt" LogicalName="Toolbelt.Strings.en.txt" WithCulture="false" />
     <EmbeddedResource Include="..\Localization\Strings.tr.txt" LogicalName="Toolbelt.Strings.tr.txt" WithCulture="false" />
+    <EmbeddedResource Include="..\Tools\phone.html" LogicalName="Toolbelt.phone.html" WithCulture="false" />
     <EmbeddedResource Include="Strings.mac.en.txt" LogicalName="Toolbelt.Strings.mac.en.txt" WithCulture="false" />
     <EmbeddedResource Include="Strings.mac.tr.txt" LogicalName="Toolbelt.Strings.mac.tr.txt" WithCulture="false" />
     <AvaloniaResource Include="menubar.png" Link="Assets\menubar.png" />

@@ -23,6 +23,8 @@ public sealed class SettingsView : ToolView
     bool _recording;
     Border _restartRow;
 
+    public override bool TakesKeys => _recording;
+
     int _tab = NextTab;
     ScrollViewer _scroll;
     /// <summary>The tab the next settings window opens on (then back to General).</summary>
@@ -74,6 +76,11 @@ public sealed class SettingsView : ToolView
         _hotkeyStatus.Visibility = _hotkeyStatus.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Row(Loc.T("settings.hotkeyAction"), null, Ui.Dropdown(new[] { Loc.T("settings.hotkeyAction.dock"), Loc.T("settings.hotkeyAction.last") },
             S.HotkeyOpensLastTool ? 1 : 0, i => { S.HotkeyOpensLastTool = i == 1; S.Save(); }, 140));
+        Row(Loc.T("settings.dockKeys"), Loc.T("settings.dockKeys.desc"), Ui.Toggle(S.DockKeys, v => { S.DockKeys = v; S.Save(); AppRef.Dock.Refresh(); }));
+        Row(Loc.T("settings.tools"), Loc.T("settings.tools.desc"), new Border());
+        _tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        _sp.Children.Add(_tools);
+        PaintTools();
         Row(Loc.T("settings.edge"), null, Ui.Segmented(new[] { Loc.T("dock.edge.left"), Loc.T("dock.edge.bottom"), Loc.T("dock.edge.right") },
             S.Edge switch { DockEdge.Left => 0, DockEdge.Bottom => 1, _ => 2 },
             i => AppRef.Dock.SetEdge(i switch { 0 => DockEdge.Left, 1 => DockEdge.Bottom, _ => DockEdge.Right })));
@@ -86,6 +93,36 @@ public sealed class SettingsView : ToolView
         _restartRow = new Border { Child = restart, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6) };
         _sp.Children.Add(_restartRow);
         AboutBlock();
+    }
+
+    WrapPanel _tools;
+
+    /// <summary>The tools as chips: a click takes one off the dock or puts it back.</summary>
+    void PaintTools()
+    {
+        _tools.Children.Clear();
+        foreach (var t in ToolList.All)
+        {
+            bool on = ToolList.IsShown(S, t.Key);
+            var chip = Ui.Clickable(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { new Border { Child = Ui.Icon(t.Icon, 14, Ui.B(on ? "Lavender" : "TextFaint"), 1.9), Margin = new Thickness(0, 0, 6, 0) }, Ui.Text(Loc.T(t.Name), 12, Ui.B(on ? "Text" : "TextFaint")) },
+            }, () =>
+            {
+                if (!ToolList.Show(S, t.Key, !on)) { Panel.Toast(Loc.T("settings.tools.last")); return; }
+                S.Save();
+                AppRef.Dock.Refresh();
+                AppRef.RegisterDictateHotkey();
+                PaintTools();
+            }, Loc.T(on ? "settings.tools.hide" : "settings.tools.show"), 8, Ui.B(on ? "AccentSoft" : "Bg0"));
+            chip.Height = 28;
+            chip.Padding = new Thickness(9, 0, 10, 0);
+            chip.Margin = new Thickness(0, 0, 6, 6);
+            chip.BorderThickness = new Thickness(1);
+            chip.BorderBrush = Ui.B(on ? "Accent" : "Line");
+            _tools.Children.Add(chip);
+        }
     }
 
     void ClipTab()

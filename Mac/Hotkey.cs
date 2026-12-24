@@ -15,11 +15,21 @@ public static unsafe class Hotkey
     [DllImport(Carbon)] static extern int RegisterEventHotKey(uint code, uint mods, KeyId id, IntPtr target, uint options, IntPtr* hotKey);
     [DllImport(Carbon)] static extern int UnregisterEventHotKey(IntPtr hotKey);
 
+    [DllImport(Carbon)] static extern int GetEventParameter(IntPtr ev, uint name, uint type, uint* actualType, nuint size, nuint* actualSize, void* data);
     [DllImport(Carbon)] static extern int CopySymbolicHotKeys(IntPtr* list);
 
-    static IntPtr _key; static Action _act; static bool _installed;
+    /// <summary>The two shortcuts: the dock, and starting or ending a dictation.</summary>
+    public const int Dock = 1, Dictate = 2;
+    static readonly IntPtr[] _key = new IntPtr[3]; static readonly Action[] _act = new Action[3]; static bool _installed;
 
-    [UnmanagedCallersOnly] static int OnKey(IntPtr next, IntPtr ev, IntPtr data) { Dispatcher.UIThread.Post(() => _act?.Invoke()); return 0; }
+    [UnmanagedCallersOnly] static int OnKey(IntPtr next, IntPtr ev, IntPtr data)
+    {
+        KeyId id;
+        if (GetEventParameter(ev, 0x2D2D2D2D /* '----' */, 0x686B6964 /* 'hkid' */, null, (nuint)sizeof(KeyId), null, &id) != 0) return 0;
+        int slot = (int)id.Id;
+        if (slot is Dock or Dictate) Dispatcher.UIThread.Post(() => _act[slot]?.Invoke());
+        return 0;
+    }
 
     /// <summary>Settings bits (⌥=1, ⌃=2, ⇧=4, ⌘=8) to Carbon's.</summary>
     static uint CarbonMods(uint m) => ((m & Keys.Option) != 0 ? 0x800u : 0) | ((m & Keys.Control) != 0 ? 0x1000u : 0) | ((m & Keys.Shift) != 0 ? 0x200u : 0) | ((m & Keys.Command) != 0 ? 0x100u : 0);
@@ -44,13 +54,13 @@ public static unsafe class Hotkey
     }
 
     /// <summary>Replaces the current shortcut. False if macOS or another app has it.</summary>
-    public static bool Register(uint mods, uint code, Action act)
+    public static bool Register(uint mods, uint code, Action act, int slot = Dock)
     {
         if (!MacNative.Mac) return true;
         try
         {
-            Clear();
-            _act = act;
+            Clear(slot);
+            _act[slot] = act;
             if (UsedByMac(CarbonMods(mods), code)) return false;
             if (!_installed)
             {
@@ -59,12 +69,12 @@ public static unsafe class Hotkey
                 _installed = true;
             }
             IntPtr k;
-            if (RegisterEventHotKey(code, CarbonMods(mods), new KeyId { Signature = 0x54426C74 /* 'TBlt' */, Id = 1 }, GetApplicationEventTarget(), 0, &k) != 0) return false;
-            _key = k;
+            if (RegisterEventHotKey(code, CarbonMods(mods), new KeyId { Signature = 0x54426C74 /* 'TBlt' */, Id = (uint)slot }, GetApplicationEventTarget(), 0, &k) != 0) return false;
+            _key[slot] = k;
             return true;
         }
         catch (Exception e) { App.LogError(e); return false; }
     }
 
-    public static void Clear() { if (_key != IntPtr.Zero) { UnregisterEventHotKey(_key); _key = IntPtr.Zero; } }
+    public static void Clear(int slot = Dock) { if (_key[slot] != IntPtr.Zero) { UnregisterEventHotKey(_key[slot]); _key[slot] = IntPtr.Zero; } }
 }

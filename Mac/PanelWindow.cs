@@ -29,6 +29,8 @@ public abstract class ToolView
     public virtual void Shown() { }
     public virtual void Closed() { }
     public virtual void KeyDown(KeyEventArgs e) { }
+    /// <summary>Every key belongs to the tool right now (a new shortcut is being pressed).</summary>
+    public virtual bool TakesKeys => false;
     /// <summary>Esc: return true if the tool used it (e.g. to close a preview) instead of closing the window.</summary>
     public virtual bool HandleEscape() => false;
     /// <summary>The window stays open when you click elsewhere (the shelf: you go to another window to drag files in or out).</summary>
@@ -177,6 +179,13 @@ public sealed class PanelWindow : Window
         if (e.Key == Key.OemComma && e.KeyModifiers == Ui.Cmd && View.Key != "settings") { e.Handled = true; App.Current.OpenTool("settings"); return; }
         if (e.Key == Key.Escape && KeepOpen == 0) { if (!View.HandleEscape()) CloseRequested?.Invoke(); e.Handled = true; return; }
         if (e.Key == Key.W && e.KeyModifiers == Ui.Cmd) { CloseRequested?.Invoke(); e.Handled = true; return; }
+        // ⌘ + number goes to that tool (a plain number is for the search box)
+        if (e.KeyModifiers == Ui.Cmd && !View.TakesKeys && ToolList.AtNumber(App.Current.S, DockWindow.Digit(e)) is { } key)
+        {
+            e.Handled = true;
+            if (key != View.Key) Dispatcher.UIThread.Post(() => App.Current.OpenTool(key));
+            return;
+        }
         View.KeyDown(e);
     }
 

@@ -24,6 +24,7 @@
 # Inside the allowed folders: source files only
 /Tools/*
 !/Tools/*.cs
+!/Tools/*.html
 /Localization/*
 !/Localization/*.cs
 !/Localization/Strings.*.txt
