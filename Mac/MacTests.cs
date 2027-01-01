@@ -293,7 +293,8 @@ static class MacTests
         Check("shortcut names", Keys.Name(Keys.Command | Keys.Shift, 49) == "⇧⌘Space" && Keys.Name(0, 96) == "F5" && Keys.Code(PhysicalKey.Q) == 12 && Keys.IsFunctionKey(122) && !Keys.IsFunctionKey(3), Keys.Name(Keys.Command | Keys.Shift, 49));
         foreach (var f in typeof(Ui).GetFields().Where(f => f.IsLiteral && f.Name.StartsWith('G') && f.Name is not ("GText" or "GDrag" or "GWifi"))) Check("symbol drawn: " + f.Name, GlyphIcon.Known((string)f.GetRawConstantValue()));
         var en = Loc.All("en").Keys.ToHashSet(); var tr = Loc.All("tr").Keys.ToHashSet(); Check("EN and TR have the same texts", en.SetEquals(tr), string.Join(",", en.Except(tr).Concat(tr.Except(en))));
-        foreach (var l in new[] { "en", "tr" }) { var win = Loc.All(l).Where(t => (t.Value.Contains("Windows") || t.Value.Contains("Alt+")) && !t.Key.StartsWith("scan.ocr.tr.")).Select(t => t.Key).ToList(); Check("no Windows words: " + l, win.Count == 0, string.Join(",", win)); }
+        Check("cleaning the memory is a Windows tool, its texts are never shown here", ToolList.All.All(t => t.Key != "memory"));
+        foreach (var l in new[] { "en", "tr" }) { var win = Loc.All(l).Where(t => (t.Value.Contains("Windows") || t.Value.Contains("Alt+")) && !t.Key.StartsWith("scan.ocr.tr.") && !t.Key.StartsWith("memory.") && !t.Key.StartsWith("settings.memory.")).Select(t => t.Key).ToList(); Check("no Windows words: " + l, win.Count == 0, string.Join(",", win)); }
         Workers();
         Icons();
         var (exit, said) = Run("never ends", 15); Check("a test that hangs is ended and named", exit is not (0 or TooLong) && said.Contains("FAIL  never ends took too long"), exit);
