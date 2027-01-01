@@ -37,7 +37,7 @@ public sealed class SettingsView : ToolView
         var g = new Grid();
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
-        var tabs = Ui.Segmented(new[] { Loc.T("settings.tab.general"), Loc.T("tool.clipboard"), Loc.T("tool.scan"), Loc.T("tool.shelf") }, _tab, i => { _tab = i; Build(); }, stretch: true);
+        var tabs = Ui.Segmented(new[] { Loc.T("settings.tab.general"), Loc.T("tool.clipboard"), Loc.T("tool.scan"), Loc.T("tool.shelf"), Loc.T("settings.tab.memory") }, _tab, i => { _tab = i; Build(); }, itemPad: 4, stretch: true);
         tabs.Margin = new Thickness(16, 10, 16, 4);
         g.Children.Add(tabs);
         _sp = new StackPanel { Margin = new Thickness(16, 4, 14, 16) };
@@ -60,6 +60,7 @@ public sealed class SettingsView : ToolView
             case 1: ClipTab(); break;
             case 2: ScanTab(); break;
             case 3: ShelfTab(); break;
+            case 4: MemoryTab(); break;
             default: GeneralTab(); break;
         }
         foreach (UIElement c in _sp.Children) Ui.FadeIn(c, 110, 0);
@@ -177,6 +178,22 @@ public sealed class SettingsView : ToolView
     void ShelfTab()
     {
         Row(Loc.T("settings.shelf.keep"), Loc.T("settings.shelf.keep.desc"), Ui.Toggle(S.ShelfKeep, v => { S.ShelfKeep = v; S.Save(); }));
+    }
+
+    void MemoryTab()
+    {
+        Part("programs", MemoryParts.Programs);
+        Part("cache", MemoryParts.Cache);
+        Part("writes", MemoryParts.Writes);
+        _sp.Children.Add(new TextBlock { Text = Loc.T("settings.memory.about"), FontFamily = Ui.Font, FontSize = 11, Foreground = Ui.B("TextFaint"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+
+        void Part(string name, MemoryParts part) => Row(Loc.T("settings.memory." + name), Loc.T("settings.memory." + name + ".desc"), Ui.Toggle(S.MemoryParts.HasFlag(part), v =>
+        {
+            var now = v ? S.MemoryParts | part : S.MemoryParts & ~part;
+            if (now == MemoryParts.None) { Panel.Toast(Loc.T("settings.memory.last")); Build(); return; }
+            S.MemoryParts = now;
+            S.Save();
+        }));
     }
 
     void AboutBlock()

@@ -8,6 +8,7 @@ tool.color=Colour
 tool.snippets=Snippets
 tool.phone=Phone
 tool.dictate=Dictate
+tool.memory=Clean RAM
 
 common.close=Close
 common.copy=Copy
@@ -203,6 +204,18 @@ scan.create.save=Save PNG
 scan.back=Read
 notice.qr.title=QR code found
 
+# RAM
+memory.working=Cleaning RAM…
+memory.permission=If Windows asks for permission, choose "Yes". It won't ask again while Toolbelt is running.
+memory.freed={0} of RAM freed
+memory.nothing=RAM was already clean
+memory.used=In use: {0} → {1}
+memory.cache=Cache: {0} → {1}
+memory.refused=RAM was not cleaned
+memory.refused.desc=Windows needs administrator permission for this.
+memory.failed=Couldn't clean RAM
+
+
 # shelf
 shelf.dragAll=Drag all
 shelf.dragAll.tip=Grab here and drop all files into any window
@@ -306,6 +319,15 @@ settings.scan.ocrLang.desc=Automatic uses Turkish when it's installed
 settings.scan.ocrLang.auto=Automatic
 settings.shelf.keep=Keep the shelf after a restart
 settings.shelf.keep.desc=Off: the shelf empties when Toolbelt closes
+settings.tab.memory=RAM
+settings.memory.programs=Memory of programs
+settings.memory.programs.desc=Takes back what they aren't using right now (Working Sets)
+settings.memory.cache=Windows' cache
+settings.memory.cache.desc=Lets go of files kept to open faster (Standby List)
+settings.memory.writes=Waiting to be written
+settings.memory.writes.desc=Writes it to the disk first, takes a little longer (Modified Page List)
+settings.memory.last=At least one stays on
+settings.memory.about=No program is closed and nothing is deleted. Programs may be slower for a moment right after cleaning.
 settings.about=About
 settings.dataFolder=Data folder
 

@@ -12,6 +12,10 @@ public static class ToolList
         ("snippets", Icons.Snippets, "tool.snippets"),
         ("phone", Icons.Phone, "tool.phone"),
         ("dictate", Icons.Mic, "tool.dictate"),
+#if !MAC
+        // an action, not a window; macOS looks after its memory itself and has no such call
+        ("memory", Icons.Ram, "tool.memory"),
+#endif
     };
 
     public static bool IsShown(Settings s, string key) => !s.HiddenTools.Contains(key);

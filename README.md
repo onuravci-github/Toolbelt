@@ -4,8 +4,8 @@
 
 **English** · [Türkçe](README.tr.md)
 
-Toolbelt is a small dock on the edge of your screen with seven everyday tools: clipboard history, a QR and text scanner,
-a shelf for files, a colour picker, snippets, phone transfer and dictation. Press **Alt+Q** anywhere, pick a tool, and it is gone again when you are done.
+Toolbelt is a small dock on the edge of your screen with eight everyday tools: clipboard history, a QR and text scanner,
+a shelf for files, a colour picker, snippets, phone transfer, dictation and a RAM cleaner. Press **Alt+Q** anywhere, pick a tool, and it is gone again when you are done.
 
 ![Clipboard](docs/en-1-clipboard.png)
 
@@ -42,6 +42,8 @@ a shelf for files, a colour picker, snippets, phone transfer and dictation. Pres
   time and is gone when you close the window.
 - **Dictate** – press Alt+W, speak, press it again: what you said is written where you are. A speech model (Whisper, 181 or
   547 MB) is downloaded once from Hugging Face; after that it works without the internet and your voice never leaves the computer.
+- **Clean RAM** (Windows) – one click frees memory and a small notice says how much. Choose in Settings what is emptied: the
+  memory of programs, Windows' cache, data waiting to be written. Windows asks for administrator permission once per start of Toolbelt.
 - **English / Türkçe** – picked from your Windows language on first start; change it in Settings.
 
 ![Image preview](docs/en-2-preview.png)

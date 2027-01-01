@@ -10,14 +10,15 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Toolbelt</AssemblyName>
     <RootNamespace>Toolbelt</RootNamespace>
+    <StartupObject>Toolbelt.Program</StartupObject>
     <Product>Toolbelt</Product>
     <AssemblyTitle>Toolbelt</AssemblyTitle>
     <Company>Creaps</Company>
     <Authors>Onur AVCI</Authors>
     <Copyright>© 2026 Onur AVCI</Copyright>
-    <Version>0.0.6</Version>
-    <FileVersion>0.0.6.0</FileVersion>
-    <InformationalVersion>0.0.6</InformationalVersion>
+    <Version>0.0.7</Version>
+    <FileVersion>0.0.7.0</FileVersion>
+    <InformationalVersion>0.0.7</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

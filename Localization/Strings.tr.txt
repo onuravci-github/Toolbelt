@@ -8,6 +8,7 @@ tool.color=Renk
 tool.snippets=Hazır metin
 tool.phone=Telefon
 tool.dictate=Sesle yaz
+tool.memory=RAM temizle
 
 common.close=Kapat
 common.copy=Kopyala
@@ -203,6 +204,18 @@ scan.create.save=PNG kaydet
 scan.back=Oku
 notice.qr.title=QR kod bulundu
 
+# RAM
+memory.working=RAM temizleniyor…
+memory.permission=Windows izin sorarsa "Evet"i seç. Toolbelt açık kaldıkça bir daha sormaz.
+memory.freed={0} RAM boşaldı
+memory.nothing=RAM zaten temizdi
+memory.used=Kullanılan: {0} → {1}
+memory.cache=Önbellek: {0} → {1}
+memory.refused=RAM temizlenmedi
+memory.refused.desc=Windows bunun için yönetici izni istiyor.
+memory.failed=RAM temizlenemedi
+
+
 # raf
 shelf.dragAll=Hepsini sürükle
 shelf.dragAll.tip=Buradan tut, tüm dosyaları istediğin pencereye bırak
@@ -306,6 +319,15 @@ settings.scan.ocrLang.desc=Otomatik: Türkçe kuruluysa onu kullanır
 settings.scan.ocrLang.auto=Otomatik
 settings.shelf.keep=Yeniden başlatınca raf kalsın
 settings.shelf.keep.desc=Kapalıysa Toolbelt kapanınca raf boşalır
+settings.tab.memory=RAM
+settings.memory.programs=Programların belleği
+settings.memory.programs.desc=Programların o an kullanmadığı kısmı geri alır (Working Sets)
+settings.memory.cache=Windows'un önbelleği
+settings.memory.cache.desc=Hızlı açılsın diye tutulan dosyaları bırakır (Standby List)
+settings.memory.writes=Yazılmayı bekleyenler
+settings.memory.writes.desc=Önce diske yazar, biraz daha uzun sürer (Modified Page List)
+settings.memory.last=En az biri açık kalmalı
+settings.memory.about=Açık programlar kapanmaz, bir şey silinmez. Temizlikten hemen sonra programlar kısa süre yavaşlayabilir.
 settings.about=Hakkında
 settings.dataFolder=Veri klasörü
 

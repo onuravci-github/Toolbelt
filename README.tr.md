@@ -4,8 +4,8 @@
 
 [English](README.md) · **Türkçe**
 
-Toolbelt, ekranın kenarında duran küçük bir dock ve içinde her gün işe yarayan yedi araç: pano geçmişi, QR ve yazı
-tarayıcı, dosyalar için bir raf, renk seçici, hazır metinler, telefona aktarma ve sesle yazma. Her yerden **Alt+Q**'ya bas, aracı seç; işin bitince yine kaybolur.
+Toolbelt, ekranın kenarında duran küçük bir dock ve içinde her gün işe yarayan sekiz araç: pano geçmişi, QR ve yazı
+tarayıcı, dosyalar için bir raf, renk seçici, hazır metinler, telefona aktarma, sesle yazma ve RAM temizleme. Her yerden **Alt+Q**'ya bas, aracı seç; işin bitince yine kaybolur.
 
 ![Pano](docs/tr-1-clipboard.png)
 
@@ -47,6 +47,8 @@ tarayıcı, dosyalar için bir raf, renk seçici, hazır metinler, telefona akta
   seferinde yeni ve gizlidir, pencereyi kapatınca sayfa da kapanır.
 - **Sesle yaz** – Alt+W'ye bas, konuş, yeniden bas: söylediğin, bulunduğun yere yazılır. Ses modeli (Whisper, 181 ya da
   547 MB) bir kez Hugging Face'ten iner; sonrasında internetsiz çalışır ve sesin bilgisayardan çıkmaz.
+- **RAM temizle** (Windows) – tek tıkla belleği boşaltır, ne kadar boşaldığını küçük bir bildirimle söyler. Neyin boşaltılacağını
+  Ayarlar'dan seç: programların belleği, Windows'un önbelleği, yazılmayı bekleyenler. Windows, Toolbelt her açıldığında bir kez yönetici izni ister.
 - **English / Türkçe** – ilk açılışta Windows'un diline göre seçilir; Ayarlar'dan değiştirilebilir.
 
 ![Görsel önizleme](docs/tr-2-preview.png)

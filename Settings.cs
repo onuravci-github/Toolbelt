@@ -92,6 +92,12 @@ public sealed class Settings
     public uint DictateKey { get; set; } = 0x57;
 #endif
 
+#if !MAC
+    // memory
+    /// <summary>What "Clean RAM" empties. Writing changed data to the disk is off: it takes longer.</summary>
+    public MemoryParts MemoryParts { get; set; } = MemoryParts.Programs | MemoryParts.Cache;
+#endif
+
     // shelf
     public bool ShelfKeep { get; set; } = true;
     public List<string> Shelf { get; set; } = new();

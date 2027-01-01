@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace Toolbelt;
 
-/// <summary>Small notice in the corner: "QR code found" after an image with a code was copied. Never takes focus.</summary>
+/// <summary>Small notice in the corner: "QR code found" after an image with a code was copied, or what cleaning the memory brought. Never takes focus.</summary>
 public sealed class Notice : Window
 {
     static Notice _current;
@@ -21,7 +21,41 @@ public sealed class Notice : Window
         _current.Show();
     }
 
+    /// <summary>Only a title and a text (may be empty), for some seconds.</summary>
+    public static void Say(string icon, string title, string text, double seconds)
+    {
+        _current?.Close();
+        _current = new Notice(icon, title, text, seconds);
+        _current.Show();
+    }
+
+    Notice(string icon, string title, string text, double seconds)
+    {
+        _timer.Interval = TimeSpan.FromSeconds(seconds);
+        var body = new TextBlock { Text = text, FontFamily = Ui.Font, FontSize = 12.5, Foreground = Ui.B("TextDim"), TextWrapping = TextWrapping.Wrap, MaxWidth = 280, Margin = new Thickness(0, 2, 0, 0) };
+        if (text.Length == 0) body.Visibility = Visibility.Collapsed;
+        Fill(icon, title, body);
+    }
+
     Notice(QrService.Result r)
+    {
+        var app = App.Current;
+        bool wifi = r.Type == QrService.Kind.Wifi;
+        string body = wifi ? Loc.F("scan.wifi.line", r.WifiName) : r.Raw.Replace("\r", "").Replace("\n", " ");
+        if (body.Length > 120) body = body[..120] + "…";
+
+        var text = new TextBlock { Text = body, FontFamily = Ui.Font, FontSize = 12.5, Foreground = Ui.B("TextDim"), TextWrapping = TextWrapping.Wrap, MaxWidth = 280, MaxHeight = 36, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 10) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        if (r.OpenTarget != null)
+            buttons.Children.Add(Ui.Button(Loc.T("common.open"), () => { Open(r.OpenTarget); Close(); }, Ui.GOpen, accent: true, height: 30));
+        string copyValue = wifi ? r.WifiPassword : r.Raw;
+        var copy = Ui.Button(wifi ? Loc.T("scan.wifi.copyPassword") : Loc.T("common.copy"), () => { app.Store.SetTextQuiet(copyValue); Close(); }, Ui.GCopy, accent: r.OpenTarget == null, height: 30);
+        copy.Margin = new Thickness(r.OpenTarget != null ? 8 : 0, 0, 0, 0);
+        buttons.Children.Add(copy);
+        Fill(Icons.Qr, Loc.T("notice.qr.title"), text, buttons);
+    }
+
+    void Fill(string icon, string titleText, params UIElement[] below)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -35,22 +69,9 @@ public sealed class Notice : Window
         Left = -32000; Top = -32000;
         FontFamily = Ui.Font;
 
-        var app = App.Current;
-        bool wifi = r.Type == QrService.Kind.Wifi;
-        string body = wifi ? Loc.F("scan.wifi.line", r.WifiName) : r.Raw.Replace("\r", "").Replace("\n", " ");
-        if (body.Length > 120) body = body[..120] + "…";
-
-        var tile = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Ui.B("AccentSoft"), Child = Ui.Icon(Icons.Qr, 20, Ui.B("Lavender")), VerticalAlignment = VerticalAlignment.Top };
-        var title = Ui.Text(Loc.T("notice.qr.title"), 13.5, Ui.B("Text"), FontWeights.SemiBold);
-        var text = new TextBlock { Text = body, FontFamily = Ui.Font, FontSize = 12.5, Foreground = Ui.B("TextDim"), TextWrapping = TextWrapping.Wrap, MaxWidth = 280, MaxHeight = 36, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 10) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        if (r.OpenTarget != null)
-            buttons.Children.Add(Ui.Button(Loc.T("common.open"), () => { Open(r.OpenTarget); Close(); }, Ui.GOpen, accent: true, height: 30));
-        string copyValue = wifi ? r.WifiPassword : r.Raw;
-        var copy = Ui.Button(wifi ? Loc.T("scan.wifi.copyPassword") : Loc.T("common.copy"), () => { app.Store.SetTextQuiet(copyValue); Close(); }, Ui.GCopy, accent: r.OpenTarget == null, height: 30);
-        copy.Margin = new Thickness(r.OpenTarget != null ? 8 : 0, 0, 0, 0);
-        buttons.Children.Add(copy);
-        var col = new StackPanel { Margin = new Thickness(12, 0, 0, 0), Children = { title, text, buttons } };
+        var tile = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Ui.B("AccentSoft"), Child = Ui.Icon(icon, 20, Ui.B("Lavender")), VerticalAlignment = VerticalAlignment.Top };
+        var col = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Text(titleText, 13.5, Ui.B("Text"), FontWeights.SemiBold) } };
+        foreach (var e in below) col.Children.Add(e);
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition());

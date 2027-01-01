@@ -34,6 +34,8 @@ public static class Icons
     public const string Phone = "M9 3.5h7.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-2.2 M7 7.7V5.5a2 2 0 0 1 2-2 M12 17.6h1.5 M3.5 12h8.3 M9.2 9.2l2.8 2.8-2.8 2.8";
     /// <summary>A speech bubble with two lines: ready texts.</summary>
     public const string Snippets = "M6 4.5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6.2L8 20v-3.5H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M8 8.8h8 M8 12.2h5";
+    /// <summary>A memory module.</summary>
+    public const string Ram = "M4.5 7h15a1.5 1.5 0 0 1 1.5 1.5V16H3V8.5A1.5 1.5 0 0 1 4.5 7z M7 10.2v2.6 M10.3 10.2v2.6 M13.7 10.2v2.6 M17 10.2v2.6 M6 16v2.5 M10 16v2.5 M14 16v2.5 M18 16v2.5";
     public const string Pipette = "M14.2 6.4l3.4 3.4 M15.9 4.7a2.4 2.4 0 0 1 3.4 3.4l-1.7 1.7-3.4-3.4z M15.1 8.6 7.3 16.4 6 19l2.6-1.3 7.8-7.8";
     public const string Text = "M5 6.5V5h14v1.5 M12 5v14 M9.5 19h5";
     public const string Area = "M4 7V5a1 1 0 0 1 1-1h2 M10 4h4 M17 4h2a1 1 0 0 1 1 1v2 M20 10v4 M20 17v2a1 1 0 0 1-1 1h-2 M14 20h-4 M7 20H5a1 1 0 0 1-1-1v-2 M4 14v-4";

@@ -187,6 +187,7 @@ public partial class App : Application
 
     public void OpenTool(string key)
     {
+        if (key == "memory") { CleanMemory(); return; }
         if (Panel != null && Panel.View.Key == key) { ClosePanel(); return; }
         if (Panel == null) RememberForeground();
         ClosePanel(trim: false);
