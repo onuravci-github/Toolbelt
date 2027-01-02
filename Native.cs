@@ -55,6 +55,11 @@ public static class Native
         SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010); // NOSIZE | NOZORDER | NOACTIVATE
     }
 
+    public static Int32Rect WindowRect(IntPtr h) => GetWindowRect(h, out var r) ? r.ToRect() : Int32Rect.Empty;
+
+    /// <summary>Moves another program's window; that program may be busy, so nothing waits for it.</summary>
+    public static void MoveOther(IntPtr h, int x, int y) => SetWindowPos(h, new IntPtr(-1), x, y, 0, 0, 0x0001 | 0x0010 | 0x4000); // NOSIZE | NOACTIVATE | ASYNCWINDOWPOS
+
     /// <summary>The window that has the keyboard focus right now (to paste into it later).</summary>
     public static IntPtr Foreground() => GetForegroundWindow();
     public static void Focus(IntPtr h) { if (h != IntPtr.Zero && IsWindow(h)) SetForegroundWindow(h); }

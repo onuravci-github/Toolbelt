@@ -44,7 +44,15 @@ tarayıcı, dosyalar için bir raf, renk seçici, hazır metinler, telefona akta
 - **Telefon** – QR kodu telefonunun kamerasıyla okut, sayfa tarayıcıda açılsın; uygulama gerekmez. Fotoğraf, dosya ve
   yazıyı bilgisayara gönder (*İndirilenler\Toolbelt*), bilgisayarda bıraktığın dosyaları telefona indir. Kendi Wi-Fi'n
   üzerinden doğrudan gider; internete çıkmaz ama şifrelenmez, bu yüzden güvendiğin bir ağda kullan. Sayfanın adresi her
-  seferinde yeni ve gizlidir, pencereyi kapatınca sayfa da kapanır.
+  seferinde yeni ve gizlidir, pencereyi kapatınca sayfa da kapanır. Windows'ta ayrıca:
+  - **bilgisayarı telefondan yönet** (Android ve iPhone, aynı sayfa, uygulama yok): ekranı gör; dokun, kaydır, yakınlaştır, sürükle
+    ve yaz ya da telefonu dokunmatik fare yap. Önce bilgisayar sorar; yönetilirken küçük bir çubuk bunu söyler, *Kes* düğmesi
+    de oradadır. Görüntü, dokunmalar ve yazdıkların, yalnızca QR kodda bulunan bir anahtarla şifrelenir. Sayfanın kendisi
+    düz http ile geldiği için öneri aynı: güvendiğin bir ağda kullan. Kilit ekranına, yönetici izni sorularına ve yönetici
+    olarak açılmış programlara erişilemez.
+  - **Android telefonun ekranını bilgisayarda gör ve kullan** (Android 11+, geliştirici seçeneklerinde *Kablosuz hata ayıklama*,
+    bir kez QR kodla eşleştirilir). Telefona bir şey kurulmaz. Bunun için [scrcpy](https://github.com/Genymobile/scrcpy)
+    ilk kullanımda kendi GitHub sayfasından iner (yaklaşık 11 MB).
 - **Sesle yaz** – Alt+W'ye bas, konuş, yeniden bas: söylediğin, bulunduğun yere yazılır. Ses modeli (Whisper, 181 ya da
   547 MB) bir kez Hugging Face'ten iner; sonrasında internetsiz çalışır ve sesin bilgisayardan çıkmaz.
 - **RAM temizle** (Windows) – tek tıkla belleği boşaltır, ne kadar boşaldığını küçük bir bildirimle söyler. Neyin boşaltılacağını
@@ -119,6 +127,7 @@ Ya da elle: `dotnet build Toolbelt.csproj -c Release`.
 ## Üçüncü parti bileşenler
 
 - [ZXing.Net](https://github.com/micjahn/ZXing.Net) – QR ve 2B kod okuma ve oluşturma (Apache License 2.0).
+- [scrcpy](https://github.com/Genymobile/scrcpy) – Android ekranı (Apache License 2.0); pakette yok, ilk kullanımda iner.
 - [Whisper.net](https://github.com/sandrohanea/whisper.net) ve [whisper.cpp](https://github.com/ggml-org/whisper.cpp) – konuşma tanıma (MIT lisansı); modeller OpenAI'ın Whisper'ı (MIT lisansı).
 - Yazı okuma, Windows'un kendi yazı tanıma motorunu (`Windows.Media.Ocr`) kullanır; hangi dilleri okuyacağı Windows'ta
   yüklü dillere bağlıdır.

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Toolbelt</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; background: #0e0f1d; color: #eceaf8; font: 16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #app { position: absolute; top: 0; left: 0; right: 0; height: 100%; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; background: #07080f; }
+  #pic { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  #cursor { position: absolute; top: 0; left: 0; width: 18px; height: 18px; pointer-events: none; }
+  #pad { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #a3a1c4; font-size: 15px; white-space: pre-line; }
+  #hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); padding: 9px 14px; border-radius: 12px; background: #1b1c33ee; font-size: 14px; text-align: center; pointer-events: none; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex: none; }
+  #tools { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  button { height: 44px; min-width: 44px; padding: 0 13px; border: 1px solid #3a3b62; border-radius: 11px; background: #1b1c33; color: #eceaf8; font: inherit; font-size: 15px; touch-action: manipulation; flex: none; }
+  button:active, button.on { background: #7450f0; border-color: #7450f0; color: #fff; }
+  button:focus-visible { outline: 2px solid #c9bbff; outline-offset: 2px; }
+  .seg { display: flex; } .seg button:first-child { border-radius: 11px 0 0 11px; } .seg button:last-child { border-radius: 0 11px 11px 0; border-left: 0; }
+  .gap { flex: 1; }
+  #keys { overflow-x: auto; scrollbar-width: none; padding-bottom: 0; } #keys::-webkit-scrollbar { display: none; }
+  #clicks button { flex: 1; height: 58px; touch-action: none; }
+  #type { position: absolute; left: 0; bottom: 0; width: 1px; height: 24px; opacity: 0; border: 0; padding: 0; font-size: 16px; resize: none; user-select: text; -webkit-user-select: text; }
+  #note { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px; text-align: center; background: #0e0f1d; }
+  #note b { font-size: 19px; font-weight: 600; } #note p { color: #a3a1c4; max-width: 340px; }
+  #note button { background: linear-gradient(135deg, #9a7dff, #7450f0); border: 0; padding: 0 24px; font-weight: 600; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body data-connecting="{{remote.page.connecting}}" data-wait="{{remote.page.wait}}" data-wait2="{{remote.page.wait2}}" data-no="{{remote.page.no}}" data-busy="{{remote.page.busy}}" data-busy2="{{remote.page.busy2}}" data-end="{{remote.page.ended}}" data-lost="{{remote.page.lost}}" data-lost2="{{remote.page.lost2}}" data-code="{{remote.page.code}}" data-code2="{{remote.page.code2}}" data-hidden="{{remote.page.hidden}}" data-hidden2="{{remote.page.hidden2}}" data-hint="{{remote.page.hint}}" data-screen="{{remote.page.screen}}">
+<div id="app">
+  <div id="stage">
+    <canvas id="pic" width="1" height="1"></canvas>
+    <svg id="cursor" viewBox="0 0 18 18" hidden><path d="M2 1.5v13l3.4-3.1 2.2 5 2.3-1-2.2-4.9h4.6z" fill="#fff" stroke="#111" stroke-width="1.2"/></svg>
+    <div id="pad" hidden>{{remote.page.pad}}</div>
+    <div id="hint" hidden></div>
+    <textarea id="type" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="{{remote.page.keyboard}}"></textarea>
+  </div>
+  <div class="bar" id="clicks" hidden><button data-b="0">{{remote.page.left}}</button><button data-b="1">{{remote.page.right}}</button></div>
+  <div class="bar" id="keys" hidden>
+    <button data-k="esc">Esc</button><button data-k="tab">Tab</button><button data-m="ctrl">Ctrl</button><button data-m="alt">Alt</button><button data-k="win">Win</button>
+    <button data-k="left" data-r aria-label="←">←</button><button data-k="up" data-r aria-label="↑">↑</button><button data-k="down" data-r aria-label="↓">↓</button><button data-k="right" data-r aria-label="→">→</button><button data-k="del" data-r>Del</button>
+  </div>
+  <div class="bar" id="tools">
+    <div class="seg"><button id="asScreen" class="on">{{remote.page.screen}}</button><button id="asMouse">{{remote.page.mouse}}</button></div>
+    <button id="other" hidden></button>
+    <span class="gap"></span>
+    <button id="keyboard" aria-label="{{remote.page.keyboard}}"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M8 14h8"/></svg></button>
+    <button id="finish">{{remote.page.finish}}</button>
+  </div>
+</div>
+<div id="note" role="status"><b id="head"></b><p id="more"></p><button id="again" hidden>{{phone.again}}</button></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id), words = document.body.dataset;
+
+// ---------- the sealed line: ChaCha20 (RFC 8439) and HMAC-SHA256. A page without https gets no cryptography from the browser
+const K = new Uint32Array(64);
+{ let n = 0; for (let i = 2; n < 64; i++) { let prime = true; for (let j = 2; j * j <= i; j++) if (i % j === 0) { prime = false; break; } if (prime) { const r = Math.cbrt(i); K[n++] = (r - Math.floor(r)) * 4294967296; } } }
+const W = new Uint32Array(64);
+function sha(parts) {
+  let len = 0; for (const p of parts) len += p.length;
+  const b = new Uint8Array(((len + 72) >> 6) << 6), v = new DataView(b.buffer); let at = 0;
+  for (const p of parts) { b.set(p, at); at += p.length; }
+  b[len] = 128; v.setUint32(b.length - 8, Math.floor(len / 536870912)); v.setUint32(b.length - 4, len << 3);
+  const h = new Int32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  for (let o = 0; o < b.length; o += 64) {
+    for (let i = 0; i < 16; i++) W[i] = v.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const x = W[i - 15], y = W[i - 2]; W[i] = W[i - 16] + W[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10); }
+    let [a, b2, c, d, e, f, g, z] = h;
+    for (let i = 0; i < 64; i++) {
+      const t = z + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K[i] + W[i] | 0;
+      const u = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b2 ^ a & c ^ b2 & c) | 0;
+      z = g; g = f; f = e; e = d + t | 0; d = c; c = b2; b2 = a; a = t + u | 0;
+    }
+    h[0] += a; h[1] += b2; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += z;
+  }
+  const r = new Uint8Array(32), w = new DataView(r.buffer); for (let i = 0; i < 8; i++) w.setInt32(i * 4, h[i]); return r;
+}
+function hmac(key, ...parts) { const i = new Uint8Array(64).fill(0x36), o = new Uint8Array(64).fill(0x5c); key.forEach((k, n) => { i[n] ^= k; o[n] ^= k; }); return sha([o, sha([i, ...parts])]); }
+const word = (b, i) => b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24;
+const S = new Int32Array(16), X = new Int32Array(16);
+function q(a, b, c, d) {
+  let x = X[a] + X[b] | 0, y = X[d] ^ x; y = y << 16 | y >>> 16; let z = X[c] + y | 0, w = X[b] ^ z; w = w << 12 | w >>> 20;
+  x = x + w | 0; y ^= x; y = y << 8 | y >>> 24; z = z + y | 0; w ^= z; X[a] = x; X[d] = y; X[c] = z; X[b] = w << 7 | w >>> 25;
+}
+function chacha(key, n0, n1, n2, count, from) {
+  S[0] = 0x61707865; S[1] = 0x3320646e; S[2] = 0x79622d32; S[3] = 0x6b206574;
+  for (let i = 0; i < 8; i++) S[4 + i] = word(key, i * 4);
+  S[12] = count; S[13] = n0; S[14] = n1; S[15] = n2;
+  const to = new Uint8Array(from.length), whole = from.length & ~63;
+  for (let at = 0; at < from.length; at += 64, S[12]++) {
+    X.set(S);
+    for (let r = 0; r < 10; r++) { q(0, 4, 8, 12); q(1, 5, 9, 13); q(2, 6, 10, 14); q(3, 7, 11, 15); q(0, 5, 10, 15); q(1, 6, 11, 12); q(2, 7, 8, 13); q(3, 4, 9, 14); }
+    if (at < whole) for (let i = 0, p = at; i < 16; i++, p += 4) { const x = X[i] + S[i]; to[p] = from[p] ^ x; to[p + 1] = from[p + 1] ^ x >>> 8; to[p + 2] = from[p + 2] ^ x >>> 16; to[p + 3] = from[p + 3] ^ x >>> 24; }
+    else for (let i = 0; at + i < from.length; i++) to[at + i] = from[at + i] ^ X[i >> 2] + S[i >> 2] >>> (i & 3) * 8;
+  }
+  return to;
+}
+const text = new TextEncoder(), letters = new TextDecoder();
+class Seal {
+  constructor(secret, computer, phone) {
+    const k = n => hmac(secret, text.encode(n), computer, phone);
+    this.inKey = k('computer key'); this.inMac = k('computer mac'); this.outKey = k('phone key'); this.outMac = k('phone mac'); this.in = 0; this.out = 0;
+  }
+  static no(n) { const b = new Uint8Array(8), v = new DataView(b.buffer); v.setUint32(0, n, true); v.setUint32(4, Math.floor(n / 4294967296), true); return b; }
+  close(plain) {
+    const n = Seal.no(this.out++), c = chacha(this.outKey, 0, word(n, 0), word(n, 4), 0, plain), o = new Uint8Array(c.length + 16);
+    o.set(c); o.set(hmac(this.outMac, n, c).subarray(0, 16), c.length); return o;
+  }
+  open(b) {
+    if (b.length < 16) return null;
+    const c = b.subarray(0, b.length - 16), n = Seal.no(this.in), m = hmac(this.inMac, n, c); let bad = 0;
+    for (let i = 0; i < 16; i++) bad |= m[i] ^ b[c.length + i];
+    if (bad) return null;
+    this.in++; return chacha(this.inKey, 0, word(n, 0), word(n, 4), 0, c);
+  }
+}
+
+// ---------- connecting
+const code = location.hash.slice(1), secret = /^[0-9a-f]{64}$/.test(code) ? Uint8Array.from(code.match(/../g), x => parseInt(x, 16)) : null;
+const ticketKey = 'ticket' + location.pathname;
+let ws = null, seal = null, live = false, over = false, tries = 0, asMouse = false, screens = 1, screen = 0, retry = 0;
+const ticket = { get: () => { try { return localStorage.getItem(ticketKey) || ''; } catch { return ''; } }, set: v => { try { v ? localStorage.setItem(ticketKey, v) : localStorage.removeItem(ticketKey); } catch { } } };
+try { for (const k of Object.keys(localStorage)) if (k.startsWith('ticket') && k !== ticketKey) localStorage.removeItem(k); } catch { }
+
+function note(head, more, again) { $('note').hidden = !head; $('head').textContent = head || ''; $('more').textContent = more || ''; $('more').hidden = !more; $('again').hidden = !again; }
+function say(o) { if (ws && ws.readyState === 1 && seal) ws.send(seal.close(text.encode(JSON.stringify(o)))); }
+const does = o => { if (live) say(o); };
+
+function connect() {
+  clearTimeout(retry);
+  if (!secret) return note(words.code, words.code2);
+  if (ws && ws.readyState < 2) return;
+  over = false; live = false; seal = null;
+  if (tries === 0) note(words.connecting);
+  const w = ws = new WebSocket('ws://' + location.host + location.pathname + '/line'); w.binaryType = 'arraybuffer';
+  const slow = setTimeout(() => w.close(), 8000);
+  w.onmessage = e => {
+    if (ws !== w) return;
+    const b = new Uint8Array(e.data);
+    if (!seal) {
+      clearTimeout(slow);
+      const mine = crypto.getRandomValues(new Uint8Array(16)), s = new Seal(secret, b, mine); w.send(mine); seal = s;
+      const a = navigator.userAgent; say({ t: 'hello', ticket: ticket.get(), who: /iPhone|iPod/.test(a) ? 'iphone' : /Android/.test(a) ? 'android' : '' }); return;
+    }
+    const p = seal.open(b);
+    if (!p) return w.close();
+    if (p[0] === 1) heard(JSON.parse(letters.decode(p.subarray(1)))); else if (p[0] === 2) picture(w, p); else if (p[0] === 3) { const v = new DataView(p.buffer); mouse = [v.getUint16(1, true) / 65534, v.getUint16(3, true) / 65534]; place(); }
+  };
+  w.onclose = () => {
+    clearTimeout(slow); if (ws !== w) return;
+    live = false; letGo(); if (over) return;
+    tries++; note(words.lost, words.lost2); if (!document.hidden) retry = setTimeout(connect, Math.min(3000, 500 * tries));
+  };
+}
+function heard(m) {
+  if (m.t === 'wait') note(words.wait, words.wait2);
+  else if (m.t === 'ok') {
+    live = true; tries = 0; ticket.set(m.ticket); screens = m.screens; screen = m.screen; note(''); which(); say({ t: 'show', on: !asMouse });
+    let seen = true; try { seen = localStorage.getItem('hint'); localStorage.setItem('hint', '1'); } catch { }
+    if (!seen) { $('hint').textContent = words.hint; $('hint').hidden = false; setTimeout(() => $('hint').hidden = true, 9000); }
+  }
+  else if (m.t === 'screen') { screen = m.screen; which(); }
+  else if (m.t === 'hidden') { if (!asMouse) note(m.on ? words.hidden : '', words.hidden2); }
+  else { over = true; live = false; ticket.set(''); note(m.t === 'busy' ? words.busy : m.t === 'no' ? words.no : words.end, m.t === 'busy' ? words.busy2 : '', true); }
+}
+$('again').onclick = () => { tries = 0; connect(); };
+$('finish').onclick = () => { does({ t: 'bye' }); over = true; live = false; ticket.set(''); note(words.end, '', true); setTimeout(() => ws && ws.close(), 300); };
+setInterval(() => say({ t: 'ping' }), 3000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); does({ t: 'show', on: false }); } else if (live && ws.readyState === 1) does({ t: 'show', on: !asMouse }); else if (!over) { tries = 0; connect(); } });
+
+// ---------- the picture
+const pic = $('pic'), ctx = pic.getContext('2d', { alpha: false }), stage = $('stage');
+let line = Promise.resolve(), mouse = [2, 2], fit = 1, zoom = 1, left = 0, top_ = 0;
+async function decode(blob) {
+  if (self.createImageBitmap) try { return await createImageBitmap(blob); } catch { }
+  const i = new Image(), u = URL.createObjectURL(blob); try { i.src = u; await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); }
+}
+function picture(w, p) {
+  const v = new DataView(p.buffer), n = i => v.getUint16(1 + i * 2, true), made = decode(new Blob([p.subarray(13)], { type: 'image/jpeg' })); made.catch(() => { });
+  line = line.then(async () => {
+    try {
+      const i = await made;
+      if (pic.width !== n(0) || pic.height !== n(1)) { pic.width = n(0); pic.height = n(1); zoom = 1; place(); }
+      ctx.drawImage(i, n(2), n(3)); if (i.close) i.close();
+    } catch { }
+    if (ws === w) say({ t: 'ack' });
+  });
+}
+/** Fits the picture, keeps it inside the page, and puts the pointer on it. */
+function place() {
+  const w = stage.clientWidth, h = stage.clientHeight; fit = Math.min(w / pic.width, h / pic.height); const s = fit * zoom, pw = pic.width * s, ph = pic.height * s;
+  left = pw <= w ? (w - pw) / 2 : Math.min(0, Math.max(w - pw, left)); top_ = ph <= h ? (h - ph) / 2 : Math.min(0, Math.max(h - ph, top_));
+  pic.style.transform = `translate(${left}px,${top_}px) scale(${s})`;
+  $('cursor').style.display = asMouse || mouse[0] > 1 || pic.width < 2 ? 'none' : 'block'; $('cursor').removeAttribute('hidden');
+  $('cursor').style.transform = `translate(${left + mouse[0] * pw - 2}px,${top_ + mouse[1] * ph - 1.5}px)`;
+}
+function size() { const v = window.visualViewport; $('app').style.height = (v ? v.height : innerHeight) + 'px'; $('app').style.top = (v ? v.offsetTop : 0) + 'px'; scrollTo(0, 0); place(); }
+addEventListener('resize', size); if (window.visualViewport) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); }
+function which() { $('other').hidden = screens < 2; $('other').textContent = `${words.screen} ${screen + 1}/${screens}`; }
+$('other').onclick = () => { screen = (screen + 1) % screens; which(); does({ t: 'screen', i: screen }); };
+function mode(m) {
+  asMouse = m; $('asScreen').className = m ? '' : 'on'; $('asMouse').className = m ? 'on' : ''; pic.style.display = m ? 'none' : ''; $('pad').hidden = !m; $('clicks').hidden = !m;
+  if (m) $('hint').hidden = true; size(); does({ t: 'show', on: !m });
+}
+$('asScreen').onclick = () => mode(false); $('asMouse').onclick = () => mode(true);
+
+// ---------- fingers. One: tap = click, slide = scroll (or move the mouse), hold = right click, hold and slide = drag. Two: zoom (or scroll)
+const fingers = new Map(); let act = '', from = null, holdTimer = 0, lastTap = { t: 0, x: 0, y: 0 }, pair = null, rest = [0, 0], speed = [0, 0], glide = 0, two = 0;
+const at = (x, y) => { const r = stage.getBoundingClientRect(), s = fit * zoom; return { x: Math.min(1, Math.max(0, (x - r.left - left) / (pic.width * s))), y: Math.min(1, Math.max(0, (y - r.top - top_) / (pic.height * s))) }; };
+const click = b => { does({ t: 'down', b }); does({ t: 'up', b }); };
+function by(kind, dx, dy) { rest[0] += dx; rest[1] += dy; const x = Math.trunc(rest[0]), y = Math.trunc(rest[1]); if (x || y) { rest[0] -= x; rest[1] -= y; does({ t: kind, x, y }); } }
+/** The page under the finger goes with it. */
+const wheel = (dx, dy) => { const k = asMouse ? 2.4 : 1.2 / (fit * zoom); by('wheel', -dx * k, dy * k); };
+function letGo() { clearTimeout(holdTimer); cancelAnimationFrame(glide); if (act === 'drag') does({ t: 'up', b: 0 }); act = fingers.size ? 'done' : ''; }
+function two_() { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; }
+
+stage.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  e.preventDefault(); try { stage.setPointerCapture(e.pointerId); } catch { }
+  cancelAnimationFrame(glide); $('hint').hidden = true;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 1) {
+    act = 'press'; from = { x: e.clientX, y: e.clientY, t: performance.now() }; rest = [0, 0]; speed = [0, 0];
+    holdTimer = setTimeout(() => { if (act !== 'press') return; act = 'hold'; if (navigator.vibrate) navigator.vibrate(12); if (!asMouse) does({ t: 'at', ...at(from.x, from.y) }); }, 450);
+  } else if (fingers.size === 2) { const was = act; letGo(); act = was === 'press' || was === 'scroll' || was === 'move' ? 'two' : 'done'; pair = two_(); two = performance.now(); rest = [0, 0]; }
+  else act = 'done';
+});
+stage.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+  const far = from && Math.hypot(f.x - from.x, f.y - from.y);
+  if (act === 'press' && far > 9) { clearTimeout(holdTimer); act = asMouse ? 'move' : 'scroll'; if (!asMouse) does({ t: 'at', ...at(from.x, from.y) }); }
+  else if (act === 'hold' && far > 9) { act = 'drag'; does({ t: 'down', b: 0 }); }
+  if (act === 'scroll') { wheel(dx, dy); const now = performance.now(), k = Math.max(1, now - (f.t || now - 16)); f.t = now; speed = [speed[0] * .6 + dx / k * .4, speed[1] * .6 + dy / k * .4]; }
+  else if (act === 'move' || act === 'drag' && asMouse) { const k = 1.3 + Math.min(2.7, Math.hypot(dx, dy) / 7); by('by', dx * k, dy * k); }
+  else if (act === 'drag') does({ t: 'at', ...at(f.x, f.y) });
+  else if (act === 'two' && fingers.size === 2) {
+    const n = two_(); if (Math.hypot(n.x - pair.x, n.y - pair.y) > 6 || Math.abs(n.d - pair.d) > 8) two = 0;
+    if (two) return;
+    if (asMouse) wheel(n.x - pair.x, n.y - pair.y);
+    else {
+      const r = stage.getBoundingClientRect(), z = Math.min(8, Math.max(1, zoom * n.d / Math.max(1, pair.d))), k = z / zoom;
+      left = n.x - r.left - (pair.x - r.left - left) * k; top_ = n.y - r.top - (pair.y - r.top - top_) * k; zoom = z; place();
+    }
+    pair = n;
+  }
+});
+function up(e) {
+  if (!fingers.delete(e.pointerId)) return;
+  clearTimeout(holdTimer); const gone = e.type === 'pointercancel', now = performance.now();
+  if (act === 'press' && !gone) {
+    let p = { x: e.clientX, y: e.clientY };
+    if (now - lastTap.t < 400 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 32) p = lastTap; // the second tap of a double click hits the same spot
+    if (!asMouse) does({ t: 'at', ...at(p.x, p.y) });
+    click(0); lastTap = { t: now, x: p.x, y: p.y };
+  } else if (act === 'hold' && !gone) click(1);
+  else if (act === 'drag') does({ t: 'up', b: 0 });
+  else if (act === 'scroll' && !gone && Math.hypot(...speed) > .25) {
+    let last = now; const go = t => { const d = Math.min(40, t - last); last = t; wheel(speed[0] * d, speed[1] * d); const k = Math.pow(.9965, d); speed = [speed[0] * k, speed[1] * k]; if (Math.hypot(...speed) > .03) glide = requestAnimationFrame(go); }; glide = requestAnimationFrame(go);
+  } else if (act === 'two' && two && !gone && now - two < 350) { const m = pair; if (!asMouse) does({ t: 'at', ...at(m.x, m.y) }); click(1); }
+  act = fingers.size ? 'done' : '';
+}
+stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
+stage.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+for (const b of $('clicks').children) {
+  const n = +b.dataset.b; let down = false; const off = () => { if (down) { down = false; b.className = ''; does({ t: 'up', b: n }); } };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); down = true; b.className = 'on'; does({ t: 'down', b: n }); }); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+}
+
+// ---------- the keyboard: what changed in a hidden box is what was typed, so corrections and every language's letters work
+const type = $('type'), blank = ' '.repeat(12); let was = blank; const mods = new Set();
+const fresh = () => { type.value = was = blank; try { type.setSelectionRange(blank.length, blank.length); } catch { } };
+function key(k, n) { does({ t: 'key', k, n: n || 1, m: [...mods] }); mods.clear(); paintMods(); }
+function paintMods() { for (const b of $('keys').querySelectorAll('[data-m]')) b.className = mods.has(b.dataset.m) ? 'on' : ''; }
+type.addEventListener('input', e => {
+  const now = type.value; let i = 0; while (i < was.length && i < now.length && was[i] === now[i]) i++;
+  // the blanks are only there so that "delete" has something to delete: whatever takes several of them away at once counts as one press
+  const gone = i < was.length ? i < blank.length ? Math.max(1, [...was.slice(blank.length)].length) : [...was.slice(i)].length : 0, more = now.slice(i); was = now;
+  if (gone) does({ t: 'key', k: 'back', n: gone, m: [] });
+  const one = more.toLowerCase().replace('ı', 'i').replace('i̇', 'i');
+  if (more && mods.size && /^[a-z0-9]$/.test(one)) key(one); else if (more) does({ t: 'type', s: more });
+  if (!e.isComposing && (now.length < blank.length || now.length > 300 || more.includes('\n'))) fresh();
+});
+type.addEventListener('compositionend', () => setTimeout(() => { if (type.value.length > 80) fresh(); }));
+type.addEventListener('focus', () => { fresh(); $('keys').hidden = false; $('keyboard').className = 'on'; size(); });
+type.addEventListener('blur', () => { $('keys').hidden = true; $('keyboard').className = ''; mods.clear(); paintMods(); size(); });
+let typing = false;
+$('keyboard').addEventListener('pointerdown', () => typing = document.activeElement === type);
+$('keyboard').onclick = () => typing ? type.blur() : type.focus();
+for (const b of $('keys').children) {
+  let t = 0; const stop = () => { clearTimeout(t); clearInterval(t); };
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', () => { if (b.dataset.m) { mods.has(b.dataset.m) ? mods.delete(b.dataset.m) : mods.add(b.dataset.m); paintMods(); } else if (t !== -1) key(b.dataset.k); t = 0; type.focus(); });
+  if ('r' in b.dataset) { b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = setInterval(() => key(b.dataset.k), 70); b.held = true; }, 420); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { stop(); t = b.held && n === 'pointerup' ? -1 : 0; b.held = false; }); }
+}
+fresh(); size(); connect();
+</script>
+</body>
+</html>

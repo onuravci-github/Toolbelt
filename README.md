@@ -39,7 +39,15 @@ a shelf for files, a colour picker, snippets, phone transfer, dictation and a RA
 - **Phone** – scan the QR code with your phone's camera and a page opens in its browser, no app needed: send photos, files
   and text to the computer (*Downloads\Toolbelt*) and download the files you put out for it. It goes straight over your own
   Wi-Fi, not over the internet and not encrypted, so use it on a network you trust. The page has a new secret address every
-  time and is gone when you close the window.
+  time and is gone when you close the window. On Windows also:
+  - **use the computer from the phone** (Android and iPhone, same page, no app): see the screen and tap, scroll, zoom, drag
+    and type, or turn the phone into a touchpad. The computer asks first; while it is used, a small bar says so and has a *Stop*
+    button. Pictures, touches and typing are encrypted with a key that is only in the QR code. The page itself comes over
+    plain http, so the advice stays: a network you trust. The lock screen, administrator questions and programs
+    running as administrator stay out of reach.
+  - **see and use an Android phone's screen** on the computer (Android 11+, *Wireless debugging* in the developer options,
+    paired once with a QR code). Nothing is installed on the phone. It uses [scrcpy](https://github.com/Genymobile/scrcpy),
+    downloaded from its GitHub page the first time (about 11 MB).
 - **Dictate** – press Alt+W, speak, press it again: what you said is written where you are. A speech model (Whisper, 181 or
   547 MB) is downloaded once from Hugging Face; after that it works without the internet and your voice never leaves the computer.
 - **Clean RAM** (Windows) – one click frees memory and a small notice says how much. Choose in Settings what is emptied: the
@@ -114,6 +122,7 @@ Or by hand: `dotnet build Toolbelt.csproj -c Release`.
 ## Third-party components
 
 - [ZXing.Net](https://github.com/micjahn/ZXing.Net) – QR and 2D code reading and creation (Apache License 2.0).
+- [scrcpy](https://github.com/Genymobile/scrcpy) – the Android screen (Apache License 2.0); not included, downloaded on first use.
 - [Whisper.net](https://github.com/sandrohanea/whisper.net) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) – speech recognition (MIT License); the models are OpenAI's Whisper (MIT License).
 - Text reading uses the OCR engine built into Windows (`Windows.Media.Ocr`); which languages it reads depends on the
   languages installed in Windows.

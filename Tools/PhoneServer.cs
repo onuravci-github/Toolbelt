@@ -32,7 +32,7 @@ public sealed class PhoneServer : IDisposable
     readonly CancellationTokenSource _stop = new();
     readonly SemaphoreSlim _room = new(24);
     readonly List<Offer> _offers = new();
-    readonly object _names = new();
+    static readonly object _names = new();
     TcpListener _listener;
     string _text = "";
 
@@ -61,7 +61,12 @@ public sealed class PhoneServer : IDisposable
     /// <summary>Tests: only this computer itself is listened to, so no firewall question comes up.</summary>
     internal static IPAddress TestAddress { get; set; }
 
-    public string Url(IPAddress address) => $"http://{address}:{Port}/{_token}/";
+    public string Url(IPAddress address) => $"http://{address}:{Port}/{_token}/" + (Remote == null ? "" : "#" + RemoteCode);
+
+    /// <summary>Windows: takes over the socket of the page from which the phone uses this computer (null = there is no such page).</summary>
+    internal Func<System.Net.WebSockets.WebSocket, Task> Remote { get; init; }
+    /// <summary>Its secret, for the address in the QR code only; a browser never sends what is behind the #.</summary>
+    internal string RemoteCode { get; init; }
 
     /// <summary>This computer's addresses on the home network, the likeliest first (Wi-Fi or cable with a router; no VPN or virtual cards).</summary>
     public static List<IPAddress> Addresses()
@@ -162,7 +167,9 @@ public sealed class PhoneServer : IDisposable
             if (parts.Length < 2 || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[1]), Encoding.UTF8.GetBytes(_token))) { await Reply(s, 404, "text/plain", "Not found"); return; }
             if (parts.Length == 2) { await Reply(s, 301, "text/plain", "", $"Location: /{_token}/\r\n"); return; }
             var route = parts[2];
-            if (r.Method == "GET" && route == "") { Opened?.Invoke(); await Reply(s, 200, "text/html; charset=utf-8", Page()); }
+            if (r.Method == "GET" && route == "") { Opened?.Invoke(); await Reply(s, 200, "text/html; charset=utf-8", Page("phone").Replace("<!--remote-->", Remote == null ? "" : Fill("<h2>{{remote.page.head}}</h2>\n<a class=\"big\" id=\"remote\" href=\"pc\">{{remote.page.open}}</a>"))); }
+            else if (r.Method == "GET" && route == "pc" && Remote != null) { Opened?.Invoke(); await Reply(s, 200, "text/html; charset=utf-8", Page("remote"), csp: $"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; connect-src ws://{c.Client.LocalEndPoint}"); }
+            else if (r.Method == "GET" && route == "pc/line" && Remote != null) await Line(s, r);
             else if (r.Method == "GET" && route == "list") await Reply(s, 200, "application/json", JsonSerializer.Serialize(new { files = Offers.Select(o => new { id = o.Id, name = o.Name, size = o.Size }), text = _text }));
             else if (r.Method == "GET" && route.StartsWith("f/")) await Send(s, route[2..].Split('/')[0]);
             else if (r.Method == "POST" && route == "up") await Receive(s, r);
@@ -200,14 +207,24 @@ public sealed class PhoneServer : IDisposable
 
     static readonly Dictionary<int, string> Reasons = new() { [200] = "OK", [301] = "Moved Permanently", [400] = "Bad Request", [404] = "Not Found", [411] = "Length Required", [413] = "Content Too Large", [500] = "Internal Server Error", [507] = "Insufficient Storage" };
 
-    static string Head(int code, string type, long length, string more) => $"HTTP/1.1 {code} {Reasons[code]}\r\nContent-Type: {type}\r\nContent-Length: {length}\r\nConnection: close\r\nCache-Control: no-store\r\n"
-        + "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'\r\n" + more + "\r\n";
+    static string Head(int code, string type, long length, string more, string csp = null) => $"HTTP/1.1 {code} {Reasons[code]}\r\nContent-Type: {type}\r\nContent-Length: {length}\r\nConnection: close\r\nCache-Control: no-store\r\n"
+        + "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: " + (csp ?? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'") + "\r\n" + more + "\r\n";
 
-    async Task Reply(NetworkStream s, int code, string type, string body, string more = "")
+    async Task Reply(NetworkStream s, int code, string type, string body, string more = "", string csp = null)
     {
         var b = Encoding.UTF8.GetBytes(body);
-        await s.WriteAsync(Encoding.ASCII.GetBytes(Head(code, type, b.Length, more)), _stop.Token);
+        await s.WriteAsync(Encoding.ASCII.GetBytes(Head(code, type, b.Length, more, csp)), _stop.Token);
         await s.WriteAsync(b, _stop.Token);
+    }
+
+    /// <summary>The page's own line to this computer (a WebSocket, RFC 6455).</summary>
+    async Task Line(NetworkStream s, Request r)
+    {
+        var key = r.Headers.GetValueOrDefault("Sec-WebSocket-Key");
+        if (string.IsNullOrEmpty(key) || !string.Equals(r.Headers.GetValueOrDefault("Upgrade"), "websocket", StringComparison.OrdinalIgnoreCase)) { await Reply(s, 400, "text/plain", ""); return; }
+        var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+        await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"), _stop.Token);
+        await Remote(System.Net.WebSockets.WebSocket.CreateFromStream(s, new System.Net.WebSockets.WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.Zero }));
     }
 
     async Task Send(NetworkStream s, string id)
@@ -264,13 +281,8 @@ public sealed class PhoneServer : IDisposable
                     inc.Done += b.Length;
                     if (Environment.TickCount64 - told > 150) { told = Environment.TickCount64; FileChanged?.Invoke(inc); }
                 });
-            lock (_names)
-            {
-                var to = Free(Path.Combine(_folder, inc.Name));
-                File.Move(part, to);
-                inc.Path = to;
-                inc.Name = Path.GetFileName(to);
-            }
+            inc.Path = Keep(part, _folder, inc.Name);
+            inc.Name = Path.GetFileName(inc.Path);
             FileChanged?.Invoke(inc);
             await Reply(s, 200, "application/json", "{}");
         }
@@ -313,6 +325,17 @@ public sealed class PhoneServer : IDisposable
         return (stem.Length > 120 ? stem[..120].TrimEnd() : stem) + ext;
     }
 
+    /// <summary>A complete file gets its real name in the folder; returns where it is now.</summary>
+    internal static string Keep(string part, string folder, string name)
+    {
+        lock (_names)
+        {
+            var to = Free(Path.Combine(folder, name));
+            File.Move(part, to);
+            return to;
+        }
+    }
+
     /// <summary>"photo.jpg", then "photo (2).jpg"… Nothing is ever overwritten.</summary>
     static string Free(string path)
     {
@@ -321,10 +344,14 @@ public sealed class PhoneServer : IDisposable
         for (int i = 2; ; i++) { var p = $"{stem} ({i}){Path.GetExtension(path)}"; if (!File.Exists(p) && !Directory.Exists(p)) return p; }
     }
 
-    static string Page()
+    static string Page(string name)
     {
-        using var r = new StreamReader(typeof(PhoneServer).Assembly.GetManifestResourceStream("Toolbelt.phone.html")!);
-        var html = r.ReadToEnd();
+        using var r = new StreamReader(typeof(PhoneServer).Assembly.GetManifestResourceStream($"Toolbelt.{name}.html")!);
+        return Fill(r.ReadToEnd());
+    }
+
+    static string Fill(string html)
+    {
         // {{key}} = a text in the app's language, safe inside HTML and inside a quoted script text
         return System.Text.RegularExpressions.Regex.Replace(html, @"\{\{([\w.]+)\}\}", m => m.Groups[1].Value == "lang" ? Loc.Lang : Loc.T(m.Groups[1].Value).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;"));
     }

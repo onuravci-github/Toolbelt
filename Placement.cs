@@ -69,6 +69,30 @@ public static class Placement
         return (x, y);
     }
 
+    /// <summary>
+    /// The phone's screen beside the tool window, on the side away from the dock (the other side if there is no room).
+    /// <paramref name="card"/> is the tool window without its shadow.
+    /// </summary>
+    public static (int X, int Y) Beside(DockEdge edge, Int32Rect card, int pw, int ph, Int32Rect w, double sc)
+    {
+        int gap = (int)Math.Round(12 * sc), left = card.X - gap - pw, right = card.X + card.Width + gap;
+        bool fitsLeft = left >= w.X, fitsRight = right + pw <= w.X + w.Width;
+        bool toLeft = edge == DockEdge.Right ? fitsLeft || !fitsRight : !fitsRight && fitsLeft;
+        int x = Math.Clamp(toLeft ? left : right, w.X, Math.Max(w.X, w.X + w.Width - pw));
+        int y = Math.Clamp(card.Y + card.Height / 2 - ph / 2, w.Y, Math.Max(w.Y, w.Y + w.Height - ph));
+        return (x, y);
+    }
+
+    /// <summary>How large the phone's screen is shown: up to 760 units tall, never more than the room beside the tool window.</summary>
+    public static (int W, int H) PhoneSize(double ratio, Int32Rect card, Int32Rect w, double sc)
+    {
+        double room = Math.Max(card.X - w.X, w.X + w.Width - card.X - card.Width) - 24 * sc;
+        double h = Math.Min(760 * sc, w.Height - 24 * sc);
+        if (h * ratio > room) h = room / ratio;
+        h = Math.Max(h, 200 * sc);
+        return ((int)Math.Round(h * ratio), (int)Math.Round(h));
+    }
+
     /// <summary>The strip along the dock edge where a drag wakes the shelf target.</summary>
     public static Int32Rect DropStrip(DockEdge edge, Int32Rect w, double sc)
     {

@@ -4,10 +4,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Toolbelt;
 
-/// <summary>Phone: a QR code opens a page on the phone; files and text go both ways over the home network (<see cref="PhoneServer"/>).</summary>
+/// <summary>Phone: a QR code opens a page on the phone; files and text go both ways over the home network (<see cref="PhoneServer"/>).
+/// An Android phone's screen can be shown next to it and used with the mouse (<see cref="PhoneLink"/>), and the page can use this
+/// computer from the phone (<see cref="RemoteControl"/>).</summary>
 public sealed class PhoneView : ToolView
 {
     public override string Key => "phone";
@@ -19,10 +22,19 @@ public sealed class PhoneView : ToolView
     PhoneServer _server;
     List<IPAddress> _addresses = new();
     int _address;
-    StackPanel _top, _out, _in;
+    PhoneLink _link;
+    RemoteControl _remote;
+    RemotePill _pill;
+    PhoneLink.Step _painted;
+    DispatcherTimer _follow;
+    (Int32Rect Panel, Int32Rect Phone) _placed;
+    TextBlock _percent;
+    StackPanel _top, _out, _in, _there;
     TextBlock _status;
     Border _textButton;
     readonly HashSet<string> _taken = new();
+    /// <summary>Files on their way straight to the connected phone: null = going, true = there, false = failed.</summary>
+    readonly Dictionary<string, bool?> _sent = new();
     readonly Dictionary<PhoneServer.Incoming, (TextBlock Side, Border Bar, Border Row)> _coming = new();
 
     public override UIElement Body()
@@ -44,6 +56,8 @@ public sealed class PhoneView : ToolView
         sp.Children.Add(Section(Loc.T("phone.from")));
         _in = new StackPanel();
         sp.Children.Add(_in);
+        _there = new StackPanel();
+        sp.Children.Add(_there);
         Start();
         PaintOut();
         PaintNone();
@@ -70,13 +84,15 @@ public sealed class PhoneView : ToolView
         _addresses = PhoneServer.TestAddress != null ? new() { PhoneServer.TestAddress } : PhoneServer.Addresses();
         if (_addresses.Count > 0 && _server == null)
         {
-            var s = new PhoneServer(Files.PhoneFolder);
+            var remote = new RemoteControl();
+            remote.Changed += () => On(() => { if (_remote == remote) RemoteChanged(); });
+            var s = new PhoneServer(Files.PhoneFolder) { Remote = remote.Serve, RemoteCode = remote.Code };
             s.Opened += () => On(() => { _status.Text = Loc.T("phone.connected"); _status.Foreground = Ui.B("Ok"); });
             s.FileChanged += f => On(() => Coming(f));
             s.Taken += o => On(() => { _taken.Add(o.Id); PaintOut(); });
             s.TextReceived += t => On(() => TextCame(t));
-            try { s.Start(PhoneServer.TestAddress != null ? IPAddress.Loopback : null); _server = s; }
-            catch (Exception ex) { App.LogError(ex); s.Dispose(); }
+            try { s.Start(PhoneServer.TestAddress != null ? IPAddress.Loopback : null); (_server, _remote) = (s, remote); }
+            catch (Exception ex) { App.LogError(ex); s.Dispose(); remote.Dispose(); }
         }
         PaintTop();
     }
@@ -86,6 +102,8 @@ public sealed class PhoneView : ToolView
     void PaintTop()
     {
         _top.Children.Clear();
+        if (_remote?.Now == RemoteControl.Step.Asking) { PaintAsk(); return; }
+        if (_link != null && _link.Now is not (PhoneLink.Step.Off or PhoneLink.Step.Failed)) { PaintLink(); return; }
         if (_server == null)
         {
             _top.Children.Add(Small(Loc.T("phone.noNetwork"), "Text"));
@@ -109,6 +127,9 @@ public sealed class PhoneView : ToolView
         var how = Small(Loc.T("phone.how"));
         how.Margin = new Thickness(0, 5, 0, 9);
         right.Children.Add(how);
+        var also = Small(Loc.T("remote.also"), "Lavender");
+        also.Margin = new Thickness(0, 0, 0, 9);
+        right.Children.Add(also);
         var copy = Ui.Button(Loc.T("phone.copyLink"), () => AppRef.CopyText(url), Ui.GLink, height: 26);
         copy.HorizontalAlignment = HorizontalAlignment.Left;
         right.Children.Add(copy);
@@ -129,6 +150,248 @@ public sealed class PhoneView : ToolView
         if (was != null) _status.Foreground = was.Foreground;
         _status.Margin = new Thickness(0, 10, 0, 0);
         _top.Children.Add(_status);
+        PaintOffer();
+    }
+
+    // ---------- this computer on the phone ----------
+
+    /// <summary>The phone wants to use this computer: nothing happens before "Allow".</summary>
+    void PaintAsk()
+    {
+        var sp = new StackPanel();
+        var head = Ui.Text(Loc.F("remote.ask", Who), 14, Ui.B("Text"), FontWeights.SemiBold);
+        head.TextWrapping = TextWrapping.Wrap;
+        sp.Children.Add(head);
+        var about = Small(Loc.T("remote.ask.about"));
+        about.Margin = new Thickness(0, 4, 0, 11);
+        sp.Children.Add(about);
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(Ui.Button(Loc.T("remote.allow"), () => _remote?.Answer(true), Ui.GCheck, accent: true, height: 32));
+        var no = Ui.Button(Loc.T("remote.deny"), () => _remote?.Answer(false), height: 32);
+        no.Margin = new Thickness(8, 0, 0, 0);
+        row.Children.Add(no);
+        sp.Children.Add(row);
+        _top.Children.Add(Ui.Card(sp, padding: new Thickness(14, 12, 14, 13)));
+    }
+
+    string Who => _remote?.Who is { Length: > 0 } w ? w : Loc.T("remote.phone");
+
+    /// <summary>While the phone uses the computer this window makes room, and a small bar says so and can end it.</summary>
+    void RemoteChanged()
+    {
+        var now = _remote.Now;
+        if (now is RemoteControl.Step.On or RemoteControl.Step.Away)
+        {
+            if (_pill == null)
+            {
+                _pill = new RemotePill();
+                _pill.Ended += () => _remote?.End();
+                Panel.Hide();
+                AppRef.Dock.HideDock();
+            }
+            _pill.Paint(Loc.F(now == RemoteControl.Step.On ? "remote.on" : "remote.away", Who), now == RemoteControl.Step.On);
+            if (!_pill.IsVisible) _pill.Show();
+            return;
+        }
+        if (_pill != null)
+        {
+            _pill.Close();
+            _pill = null;
+            if (_remote.LeftAlone) { AppRef.ClosePanel(); return; } // nobody came back: nothing pops up, the page is closed too
+            AppRef.Dock.ShowDock(false);
+            Panel.Show();
+        }
+        PaintTop();
+    }
+
+    // ---------- the phone's screen ----------
+
+    /// <summary>The way in to the screen, under the page's QR code.</summary>
+    void PaintOffer()
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var words = new StackPanel { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Ui.Text(Loc.T("phone.screen"), 12.5, Ui.B("Text"), FontWeights.SemiBold));
+        bool failed = _link?.Now == PhoneLink.Step.Failed;
+        var about = Small(Loc.T(failed ? "phone.screen.failed" : _link != null ? "phone.screen.ended" : "phone.screen.about"), failed ? "Danger" : "TextDim");
+        about.Margin = new Thickness(0, 2, 0, 0);
+        words.Children.Add(about);
+        g.Children.Add(words);
+        var open = Ui.Button(Loc.T(failed ? "phone.again" : "phone.screen.open"), OpenScreen, Ui.GScreen, accent: true);
+        open.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(open, 1);
+        g.Children.Add(open);
+        var card = Ui.Card(g, padding: new Thickness(12, 9, 10, 10));
+        card.Margin = new Thickness(0, 12, 0, 0);
+        _top.Children.Add(card);
+    }
+
+    void OpenScreen()
+    {
+        CloseScreen();
+        var l = _link = new PhoneLink();
+        l.Changed += () => { if (_link == l) LinkChanged(); };
+        l.Start(ratio => AppRef.Dispatcher.Invoke(() =>
+        {
+            var (card, mon) = Around();
+            var (w, h) = Placement.PhoneSize(ratio, card, mon.Work, mon.Scale);
+            var (x, y) = Placement.Beside(AppRef.S.Edge, card, w, h, mon.Work, mon.Scale);
+            return (x, y, w, h);
+        }));
+        _painted = l.Now;
+    }
+
+    void CloseScreen()
+    {
+        _follow?.Stop();
+        _follow = null;
+        var l = _link;
+        _link = null;
+        l?.Dispose();
+        _there?.Children.Clear();
+    }
+
+    /// <summary>The tool window without its shadow, and its monitor (physical pixels).</summary>
+    (Int32Rect Card, Native.Monitor Mon) Around()
+    {
+        var mon = Native.MonitorOf(new System.Windows.Interop.WindowInteropHelper(Panel).Handle);
+        var r = Native.WindowRect(Panel);
+        int p = (int)Math.Round(PanelWindow.Pad * mon.Scale);
+        return (new Int32Rect(r.X + p, r.Y + p, Math.Max(0, r.Width - 2 * p), Math.Max(0, r.Height - 2 * p)), mon);
+    }
+
+    void LinkChanged()
+    {
+        if (_link.Now == PhoneLink.Step.Downloading && _painted == PhoneLink.Step.Downloading && _percent != null)
+        {
+            _percent.Text = Loc.F("phone.link.loading", (int)(_link.Progress * 100));
+            return;
+        }
+        _painted = _link.Now;
+        PaintTop();
+        if (_link.Now == PhoneLink.Step.Showing)
+        {
+            _placed = default;
+            _follow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _follow.Tick += (_, _) => Follow();
+            _follow.Start();
+            PaintThere();
+            foreach (var o in _server?.Offers ?? new()) if (!_taken.Contains(o.Id)) SendNow(o);
+        }
+        else { _follow?.Stop(); _follow = null; _there.Children.Clear(); }
+        PaintOut();
+    }
+
+    /// <summary>Keeps the phone's screen beside this window: this one may move or grow, and the phone may be turned.</summary>
+    void Follow()
+    {
+        var h = _link?.Window ?? IntPtr.Zero;
+        if (h == IntPtr.Zero || Panel == null) return;
+        var (card, mon) = Around();
+        var phone = Native.WindowRect(h);
+        if (phone.Width <= 0 || (card, phone) == _placed) return;
+        var (x, y) = Placement.Beside(AppRef.S.Edge, card, phone.Width, phone.Height, mon.Work, mon.Scale);
+        if (x != phone.X || y != phone.Y) Native.MoveOther(h, x, y);
+        _placed = (card, new Int32Rect(x, y, phone.Width, phone.Height));
+    }
+
+    void PaintLink()
+    {
+        _percent = null;
+        if (_link.Now == PhoneLink.Step.Showing) { PaintConnected(); return; }
+        void Cancel(Panel to)
+        {
+            var b = Ui.Button(Loc.T("phone.link.back"), () => { CloseScreen(); PaintTop(); PaintOut(); }, height: 26);
+            b.HorizontalAlignment = HorizontalAlignment.Left;
+            b.Margin = new Thickness(0, 10, 0, 0);
+            to.Children.Add(b);
+        }
+        if (_link.Now is PhoneLink.Step.Downloading or PhoneLink.Step.Pairing or PhoneLink.Step.Allow)
+        {
+            var t = Small(_link.Now switch
+            {
+                PhoneLink.Step.Downloading => Loc.F("phone.link.loading", (int)(_link.Progress * 100)),
+                PhoneLink.Step.Pairing => Loc.T("phone.link.pairing"),
+                _ => Loc.T("phone.link.allow"),
+            }, "Text");
+            if (_link.Now == PhoneLink.Step.Downloading) _percent = t;
+            _top.Children.Add(t);
+            Cancel(_top);
+            return;
+        }
+        // the steps on the phone, with the code its "Pair device with QR code" reads
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        var qr = new Image { Source = QrService.Create(_link.PairCode, 280), Width = 140, Height = 140 };
+        RenderOptions.SetBitmapScalingMode(qr, BitmapScalingMode.HighQuality);
+        g.Children.Add(new Border { Child = qr, Background = Brushes.White, CornerRadius = new CornerRadius(12), Padding = new Thickness(5), VerticalAlignment = VerticalAlignment.Top });
+        var right = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
+        for (int i = 1; i <= 3; i++)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
+            var no = Ui.Text(i.ToString(), 12.5, Ui.B("Lavender"), FontWeights.SemiBold);
+            no.VerticalAlignment = VerticalAlignment.Top;
+            no.Width = 16;
+            line.Children.Add(no);
+            line.Children.Add(Small(Loc.T("phone.link.step" + i), "Text"));
+            right.Children.Add(line);
+        }
+        Cancel(right);
+        Grid.SetColumn(right, 1);
+        g.Children.Add(right);
+        _top.Children.Add(g);
+        var hint = Small(Loc.T("phone.link.hint"), "TextFaint");
+        hint.Margin = new Thickness(0, 10, 0, 0);
+        _top.Children.Add(hint);
+    }
+
+    void PaintConnected()
+    {
+        var name = Ui.Text(Loc.F("phone.link.on", _link.Model == "" ? "Android" : _link.Model), 14, Ui.B("Text"), FontWeights.SemiBold);
+        _top.Children.Add(name);
+        var how = Small(Loc.T("phone.link.how"));
+        how.Margin = new Thickness(0, 4, 0, 9);
+        _top.Children.Add(how);
+        var keys = new WrapPanel();
+        void Add(string text, Action a) { var b = Ui.Button(Loc.T(text), a); b.Margin = new Thickness(0, 0, 6, 6); keys.Children.Add(b); }
+        Add("phone.key.back", () => _link?.Key(4));
+        Add("phone.key.home", () => _link?.Key(3));
+        Add("phone.key.recent", () => _link?.Key(187));
+        Add("phone.screen.close", () => { CloseScreen(); PaintTop(); PaintOut(); });
+        _top.Children.Add(keys);
+    }
+
+    /// <summary>The phone's newest files; a click copies one here.</summary>
+    async void PaintThere()
+    {
+        var l = _link;
+        var files = await l.Newest(6);
+        if (_link != l || !l.Connected) return;
+        _there.Children.Clear();
+        var head = new DockPanel { Margin = new Thickness(0, 10, 0, 5) };
+        var again = Ui.IconButton(Ui.GRefresh, Loc.T("phone.there.refresh"), PaintThere, 24, 11);
+        DockPanel.SetDock(again, Dock.Right);
+        head.Children.Add(again);
+        head.Children.Add(Small(Loc.T(files.Count > 0 ? "phone.there" : "phone.there.none")));
+        _there.Children.Add(head);
+        foreach (var f in files)
+        {
+            var (row, _) = Row(f.Path.StartsWith("/sdcard/Download/") ? Ui.GDoc : Ui.GPicture, f.Name, Small(Ui.Ago(f.Time), "TextFaint"), () => _ = l.Fetch(f, Files.PhoneFolder, i => On(() => Coming(i))), null);
+            row.ToolTip = Loc.T("phone.there.get");
+            _there.Children.Add(row);
+        }
+    }
+
+    async void SendNow(PhoneServer.Offer o)
+    {
+        if (_sent.TryGetValue(o.Id, out var was) && was != false) return;
+        _sent[o.Id] = null;
+        PaintOut();
+        _sent[o.Id] = await _link.Send(o.Path);
+        PaintOut();
     }
 
     // ---------- to the phone ----------
@@ -147,6 +410,7 @@ public sealed class PhoneView : ToolView
         var l = paths.ToList();
         int n = _server.Add(l);
         PaintOut();
+        if (_link?.Connected == true) foreach (var o in _server.Offers) if (!_taken.Contains(o.Id)) SendNow(o);
         if (n == 0 && l.Any(Directory.Exists)) Panel.Toast(Loc.T("phone.noFolders"));
     }
 
@@ -166,12 +430,15 @@ public sealed class PhoneView : ToolView
         if (_out == null) return;
         _out.Children.Clear();
         if (_server == null) return;
-        _textButton.Visibility = _server.Text == "" ? Visibility.Visible : Visibility.Collapsed;
+        // with the screen open, copied text is shared anyway (and the page's code is not on show)
+        _textButton.Visibility = _server.Text == "" && _link?.Connected != true ? Visibility.Visible : Visibility.Collapsed;
         if (_server.Text != "") _out.Children.Add(Row(Ui.GText, SnippetStore.OneLine(_server.Text), Small(""), null, OfferText).Row);
         foreach (var o in _server.Offers)
         {
-            bool taken = _taken.Contains(o.Id);
-            _out.Children.Add(Row(Ui.GDoc, o.Name, Small(taken ? Loc.T("phone.taken") : PhoneServer.Size(o.Size), taken ? "Ok" : "TextFaint"), null, () => { _server?.Remove(o); PaintOut(); }).Row);
+            bool taken = _taken.Contains(o.Id), direct = _sent.TryGetValue(o.Id, out var there);
+            var side = taken ? Small(Loc.T("phone.taken"), "Ok") : !direct ? Small(PhoneServer.Size(o.Size), "TextFaint")
+                : there == null ? Small(Loc.T("phone.sending")) : there == true ? Small(Loc.T("phone.sent"), "Ok") : Small(Loc.T("phone.failed"), "Danger");
+            _out.Children.Add(Row(Ui.GDoc, o.Name, side, null, () => { _server?.Remove(o); PaintOut(); }).Row);
         }
         if (_out.Children.Count == 0) _out.Children.Add(Small(Loc.T("phone.drop"), "TextFaint"));
     }
@@ -247,6 +514,11 @@ public sealed class PhoneView : ToolView
 
     public override void Closed()
     {
+        CloseScreen();
+        _pill?.Close();
+        _pill = null;
+        _remote?.Dispose();
+        _remote = null;
         _server?.Dispose();
         _server = null;
         _coming.Clear();
